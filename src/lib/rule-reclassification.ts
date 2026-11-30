@@ -10,6 +10,14 @@ export type Reclassification = {
   emoji: string;
 };
 
+export function categoryUpdate(next: Reclassification) {
+  return {
+    category: next.category,
+    subcategory: next.subcategory,
+    emoji: next.emoji,
+  };
+}
+
 function samePair(
   categoryA: string,
   subcategoryA: string,

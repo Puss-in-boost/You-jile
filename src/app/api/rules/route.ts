@@ -17,6 +17,7 @@ import {
 } from "@/lib/categories";
 import { mapTransactionRowToTransaction } from "@/lib/mapper";
 import {
+  categoryUpdate,
   classifyWithCurrentRules,
   dependsOnRule,
   needsReclassification,
@@ -123,10 +124,7 @@ export async function DELETE(req: Request) {
         await tx
           .update(transactions)
           .set({
-            type: next.type,
-            category: next.category,
-            subcategory: next.subcategory,
-            emoji: next.emoji,
+            ...categoryUpdate(next),
             updatedAt: new Date(),
           })
           .where(
@@ -173,10 +171,7 @@ export async function PATCH(req: Request) {
         await tx
           .update(transactions)
           .set({
-            type: next.type,
-            category: next.category,
-            subcategory: next.subcategory,
-            emoji: getDisplayEmoji(next.category, next.subcategory),
+            ...categoryUpdate(next),
             updatedAt: new Date(),
           })
           .where(

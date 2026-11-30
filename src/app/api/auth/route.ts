@@ -7,6 +7,7 @@ import {
   ApiError,
   checkOrigin,
   currentUser,
+  requireUser,
   destroySession,
   hashPassword,
   makeSession,
@@ -30,6 +31,7 @@ export async function POST(req: Request) {
     const body = await req.json();
     if (supabaseEnabled) throw new ApiError("请使用 Supabase 登录", 400);
     if (body.action === "logout") {
+      if (req.headers.has("X-Ledger-User")) await requireUser(req);
       await destroySession();
       return Response.json({ ok: true });
     }

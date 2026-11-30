@@ -207,11 +207,28 @@ export function categoryChanges(rows: Transaction[], month: string): CategoryCha
     .sort((a, b) => Math.abs(b.change) - Math.abs(a.change));
 }
 
+export function dailyLedger(rows: Transaction[], date: string) {
+  const dayRows = rows
+    .filter((row) => row.date === date)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id));
+  const expenses = dayRows.filter((row) => row.type === "expense");
+  const incomes = dayRows.filter((row) => row.type === "income");
+  return {
+    rows: dayRows,
+    expense: expenses.reduce((sum, row) => sum + cents(row.amount), 0),
+    income: incomes.reduce((sum, row) => sum + cents(row.amount), 0),
+    expenseCount: expenses.length,
+    incomeCount: incomes.length,
+  };
+}
+
 export type SpendingCalendarDay = {
   day: number;
   date: string;
   total: number;
   count: number;
+  income: number;
+  incomeCount: number;
 };
 
 export function spendingCalendar(
@@ -230,14 +247,14 @@ export function spendingCalendar(
   const days = Array.from({ length: dayCount }, (_, index) => {
     const day = index + 1;
     const date = `${month}-${String(day).padStart(2, "0")}`;
-    const dayRows = rows.filter(
-      (row) => row.type === "expense" && row.date === date,
-    );
+    const summary = dailyLedger(rows, date);
     return {
       day,
       date,
-      total: dayRows.reduce((sum, row) => sum + cents(row.amount), 0),
-      count: dayRows.length,
+      total: summary.expense,
+      count: summary.expenseCount,
+      income: summary.income,
+      incomeCount: summary.incomeCount,
     };
   });
   const max = Math.max(0, ...days.map((item) => item.total));
