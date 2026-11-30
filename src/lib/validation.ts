@@ -17,7 +17,8 @@ export const draftSchema = z
     source: z.enum(["manual", "text", "voice", "photo"]),
     account: z.string().refine((v) => accounts.includes(v)),
     id: z.uuid().optional(),
-    createdAt: z.iso.datetime().optional(),
+    createdAt: z.iso.datetime({ offset: true }).optional(),
+    updatedAt: z.iso.datetime({ offset: true }).optional(),
   })
   .superRefine((value, ctx) => {
     if (!value.subcategory) return;

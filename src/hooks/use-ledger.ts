@@ -1,6 +1,7 @@
 "use client";
 import { useState, useEffect, useCallback, useRef } from "react";
 import type { User, Transaction, CategoryRule, Draft } from "@/types";
+import type { LedgerOperationScope } from "@/lib/ledger-operation";
 import {
   getUser,
   getTransactions,
@@ -11,92 +12,10 @@ import {
   restoreTransaction,
 } from "@/lib/transactions";
 import { getSupabase, hasSupabase } from "@/lib/supabase";
+import { createIdempotentBatch } from "@/lib/idempotent-batch";
 
-let boot: Promise<{ user: User | null; supabase: boolean }> | null = null;
-const CACHE_PREFIX = "you-jile-ledger-cache-v1:";
-const LAST_USER_KEY = "you-jile-ledger-last-user-v1";
-
-type LedgerCache = {
-  rows: Transaction[];
-  rules: CategoryRule[];
-  savedAt: number;
-};
-
-function cacheKey(userId: string) {
-  return `${CACHE_PREFIX}${userId}`;
-}
-
-function readCache(userId: string): LedgerCache | null {
-  try {
-    const raw = window.localStorage.getItem(cacheKey(userId));
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as LedgerCache;
-    if (!Array.isArray(parsed.rows) || !Array.isArray(parsed.rules)) return null;
-    return parsed;
-  } catch {
-    return null;
-  }
-}
-
-function rememberUser(userId: string) {
-  try {
-    window.localStorage.setItem(LAST_USER_KEY, userId);
-  } catch {
-    // Local identity hint is only a startup optimization.
-  }
-}
-
-function readLastUserId() {
-  try {
-    return window.localStorage.getItem(LAST_USER_KEY);
-  } catch {
-    return null;
-  }
-}
-
-function writeCache(userId: string, rows: Transaction[], rules: CategoryRule[]) {
-  try {
-    const payload: LedgerCache = { rows, rules, savedAt: Date.now() };
-    window.localStorage.setItem(cacheKey(userId), JSON.stringify(payload));
-    window.localStorage.setItem(LAST_USER_KEY, userId);
-  } catch {
-    // Cache is a speed optimization only; quota/privacy settings must never block bookkeeping.
-  }
-}
-
-function clearCache(userId?: string) {
-  try {
-    if (userId) window.localStorage.removeItem(cacheKey(userId));
-    const remembered = window.localStorage.getItem(LAST_USER_KEY);
-    if (!userId || remembered === userId)
-      window.localStorage.removeItem(LAST_USER_KEY);
-  } catch {
-    // Ignore browser storage failures during logout.
-  }
-}
-
-function bootstrap() {
-  if (!boot)
-    boot = (async () => {
-      let result = await getUser();
-      if (!result.user && !result.supabase) {
-        try {
-          await request("/api/auth", {
-            method: "POST",
-            body: JSON.stringify({ action: "demo" }),
-          });
-          result = await getUser();
-        } catch {
-          window.location.assign("/login");
-        }
-      }
-      return result;
-    })().catch((e) => {
-      boot = null;
-      throw e;
-    });
-  return boot;
-}
+type CurrentLedgerScope = LedgerOperationScope & { isCurrent: () => boolean };
+const sessionChanged = "登录状态已变化，请确认当前账本后再操作";
 
 export function useLedger() {
   const [user, setUser] = useState<User | null>(null);
@@ -107,103 +26,212 @@ export function useLedger() {
   const [toast, setToast] = useState("");
   const [lastDeleted, setLastDeleted] = useState<Transaction | null>(null);
   const [busy, setBusy] = useState(false);
-  const lock = useRef(false);
+  const [sessionEpoch, setSessionEpoch] = useState(0);
+  const activeUserId = user?.id;
+  const lock = useRef<object | null>(null);
   const version = useRef(0);
+  const identityVersion = useRef(0);
+  const verifiedUserId = useRef<string | null>(null);
+  const authUserId = useRef<string | null | undefined>(undefined);
+  const mounted = useRef(false);
+  const pendingCreate = useRef<{ fingerprint: string; id: string } | null>(null);
+  const pendingBatch = useRef(new Map<string, string>());
   const deletionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const deletedTransaction = useRef<Transaction | null>(null);
 
-  const refresh = useCallback(async () => {
+  const clearDeleted = useCallback(() => {
+    if (deletionTimer.current) clearTimeout(deletionTimer.current);
+    deletionTimer.current = null;
+    deletedTransaction.current = null;
+    setLastDeleted(null);
+  }, []);
+
+  const startIdentity = useCallback(() => {
+    const identity = ++identityVersion.current;
+    ++version.current;
+    verifiedUserId.current = null;
+    lock.current = null;
+    pendingCreate.current = null;
+    // In-flight batches retain their old map and cannot edit the new session's IDs.
+    pendingBatch.current = new Map();
+    clearDeleted();
+    setSessionEpoch(identity);
+    setUser(null);
+    setRows([]);
+    setRules([]);
+    setError("");
+    setToast("");
+    setLoading(true);
+    setBusy(false);
+    return identity;
+  }, [clearDeleted]);
+
+  const captureScope = useCallback((): CurrentLedgerScope | null => {
+    const owner = verifiedUserId.current;
+    const identity = identityVersion.current;
+    if (!mounted.current || !owner) return null;
+    return {
+      userId: owner,
+      isCurrent: () => mounted.current &&
+        identity === identityVersion.current &&
+        owner === verifiedUserId.current,
+    };
+  }, []);
+
+  const createOperationScope = useCallback((): CurrentLedgerScope => {
+    const scope = captureScope();
+    if (!scope) throw new Error("请先确认登录状态");
+    if (sessionEpoch !== identityVersion.current || activeUserId !== scope.userId)
+      throw new Error(sessionChanged);
+    return scope;
+  }, [activeUserId, captureScope, sessionEpoch]);
+
+  const refresh = useCallback(async (expectedScope?: CurrentLedgerScope) => {
+    const scope = expectedScope ?? captureScope();
+    if (!scope) throw new Error("请先确认登录状态");
+    if (!scope.isCurrent()) return;
     const v = ++version.current;
-    const data = await getTransactions();
-    if (v === version.current) {
+    try {
+      const data = await getTransactions(scope);
+      if (!scope.isCurrent() || v !== version.current) return;
+      if (data.userId !== scope.userId || data.transactions.some((row) => row.userId !== scope.userId))
+        throw new Error(sessionChanged);
       setRows(data.transactions);
       setRules(data.rules);
       setError("");
+    } catch (cause) {
+      if (scope.isCurrent() && v === version.current) throw cause;
     }
-  }, []);
+  }, [captureScope]);
 
   const refreshUser = useCallback(async () => {
-    const result = await getUser();
-    if (result.user) setUser(result.user);
-    return result.user;
-  }, []);
+    const scope = captureScope();
+    if (!scope) return null;
+    try {
+      const result = await getUser(scope);
+      if (!scope.isCurrent()) return null;
+      if (result.user?.id !== scope.userId) throw new Error(sessionChanged);
+      setUser(result.user);
+      return result.user;
+    } catch (cause) {
+      if (scope.isCurrent()) throw cause;
+      return null;
+    }
+  }, [captureScope]);
 
   useEffect(() => {
     let active = true;
-    const restoredUserId = hasSupabase ? readLastUserId() : null;
+    const identityRef = identityVersion;
+    const dataVersionRef = version;
+    mounted.current = true;
 
-    // Paint the last confirmed ledger immediately. Session verification and the
-    // fresh cloud fetch continue behind it, so repeat launches feel local-first.
-    const cached = restoredUserId ? readCache(restoredUserId) : null;
-    const cacheTimer = cached
-      ? window.setTimeout(() => {
-          if (!active) return;
-          setRows(cached.rows);
-          setRules(cached.rules);
-          setLoading(false);
-        }, 0)
-      : null;
-
-    bootstrap()
-      .then(async (result) => {
-        if (!active) return;
+    const loadIdentity = async (identity: number, expectedUserId?: string) => {
+      const isCurrent = () => active && identity === identityVersion.current;
+      if (!isCurrent()) return;
+      const verificationScope = expectedUserId
+        ? { userId: expectedUserId, isCurrent }
+        : undefined;
+      try {
+        let result = await getUser(verificationScope);
+        if (!isCurrent()) return;
+        if (!result.user && !result.supabase) {
+          await request("/api/auth", {
+            method: "POST",
+            body: JSON.stringify({ action: "demo" }),
+          });
+          if (!isCurrent()) return;
+          result = await getUser(verificationScope);
+        }
+        if (!isCurrent()) return;
         if (!result.user) {
-          if (restoredUserId) clearCache(restoredUserId);
-          setRows([]);
-          setRules([]);
+          setLoading(false);
           window.location.replace("/login");
           return;
         }
+        const expected = expectedUserId ?? authUserId.current;
+        if (expected !== undefined && result.user.id !== expected)
+          throw new Error(sessionChanged);
 
-        // If another account became active in this browser, never keep showing
-        // the previous user's cached ledger while the new cloud data downloads.
-        if (restoredUserId && restoredUserId !== result.user.id) {
-          const matchingCache = readCache(result.user.id);
-          setRows(matchingCache?.rows ?? []);
-          setRules(matchingCache?.rules ?? []);
-        }
-
+        verifiedUserId.current = result.user.id;
+        authUserId.current = result.user.id;
         setUser(result.user);
-        rememberUser(result.user.id);
-        await refresh();
-      })
-      .catch((e) => {
-        if (active) setError(e.message);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+        const scope = captureScope()!;
+        const data = await getTransactions(scope);
+        if (!isCurrent() || !scope.isCurrent()) return;
+        if (data.userId !== scope.userId || data.transactions.some((row) => row.userId !== scope.userId))
+          throw new Error(sessionChanged);
+        setRows(data.transactions);
+        setRules(data.rules);
+        setError("");
+      } catch (cause) {
+        if (isCurrent()) setError(cause instanceof Error ? cause.message : "账本读取失败");
+      } finally {
+        if (isCurrent()) setLoading(false);
+      }
+    };
+
+    const initialIdentity = identityVersion.current;
+    const auth = hasSupabase
+      ? getSupabase()?.auth.onAuthStateChange((_event, session) => {
+          const nextUserId = session?.user?.id ?? null;
+          if (nextUserId === authUserId.current) return;
+          authUserId.current = nextUserId;
+          const identity = startIdentity();
+          if (!nextUserId) {
+            setLoading(false);
+            window.location.replace("/login");
+            return;
+          }
+          window.setTimeout(() => {
+            if (active && identity === identityVersion.current)
+              void loadIdentity(identity, nextUserId);
+          }, 0);
+        })
+      : null;
+    void Promise.resolve().then(() => {
+      if (active && initialIdentity === identityVersion.current) {
+        const identity = startIdentity();
+        void loadIdentity(identity);
+      }
+    });
 
     return () => {
       active = false;
-      if (cacheTimer !== null) window.clearTimeout(cacheTimer);
+      mounted.current = false;
+      verifiedUserId.current = null;
+      identityRef.current += 1;
+      dataVersionRef.current += 1;
+      authUserId.current = undefined;
+      lock.current = null;
+      auth?.data.subscription.unsubscribe();
+      if (deletionTimer.current) clearTimeout(deletionTimer.current);
     };
-  }, [refresh]);
+  }, [captureScope, startIdentity]);
 
   useEffect(() => {
-    if (!user?.id || loading) return;
-    writeCache(user.id, rows, rules);
-  }, [user?.id, rows, rules, loading]);
-
-  useEffect(() => {
-    if (!user) return;
+    if (!activeUserId) return;
+    const scope = captureScope();
+    if (!scope || scope.userId !== activeUserId || sessionEpoch !== identityVersion.current) return;
     const sync = () => {
-      if (document.visibilityState === "visible")
-        refresh().catch((e) => setError(e.message));
+      if (document.visibilityState === "visible" && scope.isCurrent()) {
+        void refresh(scope).catch((cause) => {
+          if (scope.isCurrent()) setError(cause instanceof Error ? cause.message : "账本读取失败");
+        });
+      }
     };
-    // Realtime handles normal changes. A slower poll is only a safety net.
     const interval = setInterval(sync, 60000);
     window.addEventListener("focus", sync);
     window.addEventListener("online", sync);
     const client = getSupabase();
     const channel = client
-      ?.channel(`ledger-${user.id}`)
+      ?.channel(`ledger-${activeUserId}`)
       .on(
         "postgres_changes",
         {
           event: "*",
           schema: "public",
           table: "transactions",
-          filter: `user_id=eq.${user.id}`,
+          filter: `user_id=eq.${activeUserId}`,
         },
         sync,
       )
@@ -213,7 +241,7 @@ export function useLedger() {
           event: "*",
           schema: "public",
           table: "user_category_rules",
-          filter: `user_id=eq.${user.id}`,
+          filter: `user_id=eq.${activeUserId}`,
         },
         sync,
       )
@@ -224,28 +252,63 @@ export function useLedger() {
       window.removeEventListener("online", sync);
       if (channel) void client?.removeChannel(channel);
     };
-  }, [user, refresh]);
+  }, [activeUserId, captureScope, refresh, sessionEpoch]);
 
   useEffect(() => {
     if (!toast) return;
-    const timer = setTimeout(() => setToast(""), 4200);
+    const scope = captureScope();
+    const timer = setTimeout(() => {
+      if (scope?.isCurrent()) setToast("");
+    }, 4200);
     return () => clearTimeout(timer);
-  }, [toast]);
+  }, [captureScope, sessionEpoch, toast]);
+
+  const finishOperation = (operation: object, scope: CurrentLedgerScope) => {
+    if (lock.current !== operation) return;
+    lock.current = null;
+    if (scope.isCurrent()) setBusy(false);
+  };
 
   const save = async (draft: Draft, id?: string): Promise<{ ok: boolean; error?: string }> => {
+    let scope: CurrentLedgerScope;
+    try {
+      scope = createOperationScope();
+    } catch (cause) {
+      return { ok: false, error: cause instanceof Error ? cause.message : sessionChanged };
+    }
     if (lock.current) return { ok: false, error: "正在保存上一笔账，请稍候" };
-    lock.current = true;
+    const operation = {};
+    lock.current = operation;
     setBusy(true);
     try {
+      const fingerprint = JSON.stringify({
+        type: draft.type,
+        amount: draft.amount,
+        category: draft.category,
+        subcategory: draft.subcategory,
+        title: draft.title,
+        date: draft.date,
+        source: draft.source,
+        account: draft.account,
+        merchant: draft.merchant ?? "",
+        detail: draft.detail ?? "",
+      });
+      let createId = draft.id;
+      if (!id && !createId) {
+        if (pendingCreate.current?.fingerprint !== fingerprint)
+          pendingCreate.current = { fingerprint, id: crypto.randomUUID() };
+        createId = pendingCreate.current.id;
+      }
       const row = id
-        ? await updateTransaction(id, draft)
-        : await createTransaction(draft);
+        ? await updateTransaction(id, draft, scope)
+        : await createTransaction({ ...draft, id: createId }, scope);
+      if (!scope.isCurrent()) return { ok: false, error: sessionChanged };
+      if (row.userId !== scope.userId) throw new Error(sessionChanged);
+      if (pendingCreate.current?.fingerprint === fingerprint) pendingCreate.current = null;
       ++version.current;
       setRows((prev) =>
         [row, ...prev.filter((t) => t.id !== row.id)].sort(
-          (a, b) =>
-            b.date.localeCompare(a.date) ||
-            b.createdAt.localeCompare(a.createdAt),
+          (a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt),
         ),
       );
       setToast(
@@ -253,115 +316,163 @@ export function useLedger() {
           ? "账单已更新，分类偏好会在下次记账时生效"
           : `${draft.type === "expense" ? "又寄了" : "到账了"} ¥${draft.amount} ${draft.emoji}`,
       );
-      // The insert/update response is already authoritative. Do not keep the UI
-      // blocked for another full ledger download; reconcile quietly afterwards.
-      void refresh().catch(() => setError("账单已保存，后台同步暂时失败，可稍后重试"));
+      void refresh(scope).catch(() => {
+        if (scope.isCurrent()) setError("账单已保存，后台同步暂时失败，可稍后重试");
+      });
       return { ok: true };
-    } catch (e) {
-      const message = e instanceof Error ? e.message : "保存失败";
+    } catch (cause) {
+      if (!scope.isCurrent()) return { ok: false, error: sessionChanged };
+      const message = cause instanceof Error ? cause.message : "保存失败";
       setToast(message);
       return { ok: false, error: message };
     } finally {
-      lock.current = false;
-      setBusy(false);
+      finishOperation(operation, scope);
     }
   };
 
   const saveMany = async (drafts: Draft[]): Promise<{ ok: boolean; saved: number; error?: string }> => {
     if (!drafts.length) return { ok: true, saved: 0 };
+    let scope: CurrentLedgerScope;
+    try {
+      scope = createOperationScope();
+    } catch (cause) {
+      return { ok: false, saved: 0, error: cause instanceof Error ? cause.message : sessionChanged };
+    }
     if (lock.current) return { ok: false, saved: 0, error: "正在保存上一笔账，请稍候" };
-    lock.current = true;
+    const operation = {};
+    lock.current = operation;
     setBusy(true);
     const savedRows: Transaction[] = [];
     const mergeSavedRows = () => {
-      if (!savedRows.length) return;
+      if (!scope.isCurrent() || !savedRows.length) return;
       ++version.current;
       const savedIds = new Set(savedRows.map((row) => row.id));
       setRows((prev) =>
         [...savedRows, ...prev.filter((row) => !savedIds.has(row.id))].sort(
-          (a, b) =>
-            b.date.localeCompare(a.date) ||
-            b.createdAt.localeCompare(a.createdAt),
+          (a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt),
         ),
       );
     };
     try {
-      for (const draft of drafts) {
-        savedRows.push(await createTransaction(draft));
-      }
+      const batchResult = await createIdempotentBatch(drafts, async (draft) => {
+        if (!scope.isCurrent()) throw new Error(sessionChanged);
+        const row = await createTransaction(draft, scope);
+        if (!scope.isCurrent() || row.userId !== scope.userId) throw new Error(sessionChanged);
+        return row;
+      }, pendingBatch.current);
+      savedRows.push(...batchResult.rows);
+      if (!scope.isCurrent()) return { ok: false, saved: savedRows.length, error: sessionChanged };
+      if (batchResult.error) throw new Error(batchResult.error);
       mergeSavedRows();
       setToast(`已补记 ${savedRows.length} 笔账`);
-      void refresh().catch(() => setError("账单已保存，后台同步暂时失败，可稍后重试"));
+      void refresh(scope).catch(() => {
+        if (scope.isCurrent()) setError("账单已保存，后台同步暂时失败，可稍后重试");
+      });
       return { ok: true, saved: savedRows.length };
-    } catch (e) {
+    } catch (cause) {
+      if (!scope.isCurrent()) return { ok: false, saved: savedRows.length, error: sessionChanged };
       mergeSavedRows();
-      const message = e instanceof Error ? e.message : "批量保存失败";
+      const message = cause instanceof Error ? cause.message : "批量保存失败";
       if (savedRows.length) {
         setToast(`已保存 ${savedRows.length} 笔，后续保存中断`);
-        void refresh().catch(() => {});
+        void refresh(scope).catch(() => {});
       } else {
         setToast(message);
       }
       return { ok: false, saved: savedRows.length, error: message };
     } finally {
-      lock.current = false;
-      setBusy(false);
+      finishOperation(operation, scope);
     }
   };
 
   const remove = async (row: Transaction) => {
-    if (lock.current) return;
-    lock.current = true;
+    let scope: CurrentLedgerScope;
+    try {
+      scope = createOperationScope();
+    } catch {
+      return;
+    }
+    if (lock.current || row.userId !== scope.userId) return;
+    const operation = {};
+    lock.current = operation;
     setBusy(true);
     try {
-      const deleted = await deleteTransaction(row.id);
+      const deleted = await deleteTransaction(row.id, scope);
+      if (!scope.isCurrent()) return;
+      if (deleted.userId !== scope.userId) throw new Error(sessionChanged);
       ++version.current;
       setRows((prev) => prev.filter((t) => t.id !== row.id));
+      clearDeleted();
+      deletedTransaction.current = deleted;
       setLastDeleted(deleted);
-      if (deletionTimer.current) clearTimeout(deletionTimer.current);
-      deletionTimer.current = setTimeout(() => setLastDeleted(null), 10000);
-    } catch (e) {
-      setToast(e instanceof Error ? e.message : "删除失败");
+      const timer = setTimeout(() => {
+        if (scope.isCurrent() && deletionTimer.current === timer) clearDeleted();
+      }, 10000);
+      deletionTimer.current = timer;
+    } catch (cause) {
+      if (scope.isCurrent()) setToast(cause instanceof Error ? cause.message : "删除失败");
     } finally {
-      lock.current = false;
-      setBusy(false);
+      finishOperation(operation, scope);
     }
   };
 
   const undo = async () => {
-    if (!lastDeleted || lock.current) return;
-    lock.current = true;
+    let scope: CurrentLedgerScope;
+    try {
+      scope = createOperationScope();
+    } catch {
+      return;
+    }
+    const deleted = deletedTransaction.current;
+    if (!deleted || lock.current || deleted.userId !== scope.userId) return;
+    const operation = {};
+    lock.current = operation;
     setBusy(true);
     try {
-      await restoreTransaction(lastDeleted);
-      setLastDeleted(null);
-      if (deletionTimer.current) clearTimeout(deletionTimer.current);
-      await refresh();
-      setToast("账单已恢复");
-    } catch (e) {
-      setToast(e instanceof Error ? e.message : "恢复失败");
+      await restoreTransaction(deleted, scope);
+      if (!scope.isCurrent()) return;
+      clearDeleted();
+      await refresh(scope);
+      if (scope.isCurrent()) setToast("账单已恢复");
+    } catch (cause) {
+      if (scope.isCurrent()) setToast(cause instanceof Error ? cause.message : "恢复失败");
     } finally {
-      lock.current = false;
-      setBusy(false);
+      finishOperation(operation, scope);
     }
   };
 
   const logout = async () => {
+    let scope: CurrentLedgerScope;
+    try {
+      scope = createOperationScope();
+    } catch {
+      return;
+    }
     try {
       if (hasSupabase) {
         const result = await getSupabase()!.auth.signOut();
         if (result.error) throw result.error;
-      } else
+      } else {
         await request("/api/auth", {
           method: "POST",
           body: JSON.stringify({ action: "logout" }),
-        });
-      clearCache(user?.id);
-      boot = null;
+        }, scope);
+      }
+      if (!scope.isCurrent()) return;
+      authUserId.current = null;
+      startIdentity();
+      setLoading(false);
       window.location.assign("/login");
     } catch {
-      setToast("退出失败，请重试");
+      if (scope.isCurrent()) setToast("退出失败，请重试");
     }
+  };
+
+  const notify = (message: string) => {
+    try {
+      createOperationScope();
+      setToast(message);
+    } catch { /* A notification from an expired view belongs to its old session. */ }
   };
 
   return {
@@ -371,9 +482,11 @@ export function useLedger() {
     loading,
     error,
     toast,
-    setToast,
+    setToast: notify,
     lastDeleted,
     busy,
+    sessionEpoch,
+    createOperationScope,
     refresh,
     refreshUser,
     save,

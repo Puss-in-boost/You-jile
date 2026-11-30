@@ -1,6 +1,9 @@
 export type TransactionType = "expense" | "income";
 export type Source = "text" | "manual" | "voice" | "photo";
 export interface Draft {
+  id?: string;
+  createdAt?: string;
+  updatedAt?: string;
   type: TransactionType;
   amount: string;
   category: string;

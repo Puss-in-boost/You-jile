@@ -6,6 +6,7 @@ import {
   BarChart3,
   Camera,
   Check,
+  FileUp,
   History,
   CircleUserRound,
   Home,
@@ -20,13 +21,14 @@ import {
 } from "lucide-react";
 import { EntryModal } from "./EntryModal";
 import { BackfillMode } from "./BackfillMode";
+import { ImportReview } from "./ImportReview";
 import { InstallPrompt, usePWA } from "./InstallPrompt";
 import { Profile } from "./Profile";
 import { WalletPersonality } from "./WalletPersonality";
 import { MemoryMuseum } from "./MemoryMuseum";
 import { useLedger } from "@/hooks/use-ledger";
 import { parseEntry } from "@/lib/parser";
-import { dateLabel, localDate, money } from "@/lib/dates";
+import { cents, dateLabel, localDate, money } from "@/lib/dates";
 import { accounts, categories } from "@/lib/categories";
 import { compareToPreviousMonth, dailyExpenseSeries, discover, summarize } from "@/lib/stats";
 import type { ParsedDraft, Transaction } from "@/types";
@@ -124,6 +126,7 @@ export function LedgerApp({ view = "home" }: { view?: View }) {
   const [editing, setEditing] = useState<Transaction | undefined>();
   const [editorOpen, setEditorOpen] = useState(false);
   const [backfillOpen, setBackfillOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [installOpen, setInstallOpen] = useState(false);
   const [quickText, setQuickText] = useState("");
   const [quickError, setQuickError] = useState("");
@@ -131,12 +134,13 @@ export function LedgerApp({ view = "home" }: { view?: View }) {
   const [type, setType] = useState("all");
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [accountFilter, setAccountFilter] = useState("all");
+  const [allMonths, setAllMonths] = useState(false);
   const quickRef = useRef<HTMLInputElement>(null);
 
   const stats = summarize(ledger.rows, month);
   const discoveries = discover(ledger.rows, month);
   const currentMonthRows = stats.selected;
-  const recent = ledger.rows.slice(0, 4);
+  const recent = ledger.rows.slice(0, 5);
   const top = stats.groups[0];
   const topSubgroups = top ? stats.subgroups.filter((group) => group.category === top.name) : [];
   const monthCompare = compareToPreviousMonth(ledger.rows, month);
@@ -158,7 +162,8 @@ export function LedgerApp({ view = "home" }: { view?: View }) {
     }
   }
 
-  const filteredRows = currentMonthRows.filter(
+  const visibleBillRows = allMonths ? ledger.rows : currentMonthRows;
+  const filteredRows = visibleBillRows.filter(
     (row) =>
       (type === "all" || row.type === type) &&
       (categoryFilter === "all" || row.category === categoryFilter) &&
@@ -234,8 +239,8 @@ export function LedgerApp({ view = "home" }: { view?: View }) {
                 <span>实时计算</span>
               </div>
               <div className="yj-month-inline">
-                <span>收入 ¥{money(stats.income)}</span>
-                <span>结余 ¥{money(stats.balance)}</span>
+                <span>本月收入 ¥{money(stats.income)}</span>
+                <span>本月结余 ¥{money(stats.balance)}</span>
               </div>
             </section>
 
@@ -284,8 +289,8 @@ export function LedgerApp({ view = "home" }: { view?: View }) {
                   <button type="button" disabled title="语音记账尚未上线">
                     <Mic size={15} /> 说一笔 <em>即将上线</em>
                   </button>
-                  <button type="button" disabled title="拍照识别尚未上线">
-                    <Camera size={15} /> 拍一笔 <em>即将上线</em>
+                  <button type="button" onClick={() => setImportOpen(true)}>
+                    <Camera size={15} /> 截图 / CSV 导入
                   </button>
                   <button type="button" onClick={openAdd}>
                     <WalletCards size={15} /> 手动记账
@@ -294,16 +299,9 @@ export function LedgerApp({ view = "home" }: { view?: View }) {
               </form>
             </section>
 
-            <WalletPersonality rows={ledger.rows} />
-
-            <MemoryMuseum
-              rows={ledger.rows}
-              onOpenTransaction={openEdit}
-            />
-
             <section className="yj-section">
               <div className="yj-section-head">
-                <h2>最近</h2>
+                <h2>最近账单</h2>
                 <Link href="/bills">全部账单</Link>
               </div>
               <div className="yj-list">
@@ -323,6 +321,13 @@ export function LedgerApp({ view = "home" }: { view?: View }) {
                 )}
               </div>
             </section>
+
+            <WalletPersonality rows={ledger.rows} />
+
+            <MemoryMuseum
+              rows={ledger.rows}
+              onOpenTransaction={openEdit}
+            />
           </>
         )}
 
@@ -333,10 +338,15 @@ export function LedgerApp({ view = "home" }: { view?: View }) {
                 <span>账单</span>
                 <h1>全部记录</h1>
                 <p>
-                  {currentMonthRows.length} 笔 · 支出 ¥{money(stats.expense)} · 收入 ¥{money(stats.income)}
+                  {allMonths
+                    ? `${visibleBillRows.length} 笔全部历史 · 支出 ¥${money(visibleBillRows.filter((row) => row.type === "expense").reduce((sum, row) => sum + cents(row.amount), 0))} · 收入 ¥${money(visibleBillRows.filter((row) => row.type === "income").reduce((sum, row) => sum + cents(row.amount), 0))}`
+                    : `${visibleBillRows.length} 笔本月账单 · 支出 ¥${money(stats.expense)} · 收入 ¥${money(stats.income)}`}
                 </p>
               </div>
               <div className="yj-page-actions">
+                <button className="yj-secondary-action" onClick={() => setImportOpen(true)}>
+                  <FileUp size={16} /> 导入账单
+                </button>
                 <button className="yj-secondary-action" onClick={() => setBackfillOpen(true)}>
                   <History size={16} /> 补旧账
                 </button>
@@ -346,7 +356,11 @@ export function LedgerApp({ view = "home" }: { view?: View }) {
               </div>
             </header>
             <div className="yj-filterbar">
-              <input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} />
+              <div className="yj-month-filter">
+                <button className={!allMonths ? "selected" : ""} onClick={() => setAllMonths(false)}>本月</button>
+                <button className={allMonths ? "selected" : ""} onClick={() => setAllMonths(true)}>全部月份</button>
+              </div>
+              {!allMonths && <input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} />}
               <label className="yj-search">
                 <Search size={15} />
                 <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="搜索标题、分类、账户" />
@@ -364,6 +378,12 @@ export function LedgerApp({ view = "home" }: { view?: View }) {
                 <option value="all">全部账户</option>
                 {accounts.map((item) => <option key={item} value={item}>{item}</option>)}
               </select>
+            </div>
+            <div className="yj-filter-result">
+              <span>筛选出 {filteredRows.length} 笔{allMonths ? "历史记录" : monthLabel(month)}</span>
+              {(search || type !== "all" || categoryFilter !== "all" || accountFilter !== "all") && (
+                <button onClick={() => { setSearch(""); setType("all"); setCategoryFilter("all"); setAccountFilter("all"); }}>清除筛选</button>
+              )}
             </div>
             <div className="yj-list yj-list-page">
               {filteredRows.length ? (
@@ -492,9 +512,13 @@ export function LedgerApp({ view = "home" }: { view?: View }) {
             {ledger.user ? (
               <div className="yj-profile-wrap">
                 <Profile
+                  key={`${ledger.user.id}:${ledger.sessionEpoch}`}
                   user={ledger.user}
+                  createOperationScope={ledger.createOperationScope}
+                  dataReady={!ledger.loading && !ledger.error}
                   rules={ledger.rules}
                   rows={ledger.rows}
+                  onSaveMany={ledger.saveMany}
                   refresh={ledger.refresh}
                   refreshUser={ledger.refreshUser}
                   notify={ledger.setToast}
@@ -549,6 +573,19 @@ export function LedgerApp({ view = "home" }: { view?: View }) {
           }}
           onDelete={(row) => void ledger.remove(row)}
           onClose={() => setBackfillOpen(false)}
+        />
+      )}
+
+      {importOpen && ledger.user && (
+        <ImportReview
+          key={`${ledger.user.id}:${ledger.sessionEpoch}`}
+          userId={ledger.user.id}
+          rows={ledger.rows}
+          rules={ledger.rules}
+          busy={ledger.busy}
+          offline={pwa.offline}
+          onSaveMany={ledger.saveMany}
+          onClose={() => setImportOpen(false)}
         />
       )}
 

@@ -4,7 +4,9 @@ import { useState } from "react";
 import {
   AlertTriangle,
   CalendarDays,
+  ChevronLeft,
   ChevronRight,
+  Plus,
   Repeat2,
   Store,
   TrendingUp,
@@ -12,15 +14,16 @@ import {
 } from "lucide-react";
 import {
   categoryTrend,
+  dailyLedger,
+  type spendingCalendar,
   type CategoryChange,
   type MonthlyReport,
   type MonthlyTrendPoint,
   type RecurringExpense,
   type SpendingAnomaly,
-  type SpendingCalendarDay,
   type MerchantStat,
 } from "@/lib/stats";
-import { money } from "@/lib/dates";
+import { cents, localDate, money } from "@/lib/dates";
 import type { Transaction } from "@/types";
 
 export type InsightsTab = "overview" | "trends" | "habits";
@@ -121,6 +124,8 @@ export function OverviewTab({
   onOpenCategory: (category: string) => void;
   onChangeTab: (tab: InsightsTab) => void;
 }) {
+  const [showAllCategories, setShowAllCategories] = useState(false);
+  const visibleGroups = showAllCategories ? stats.groups : stats.groups.slice(0, 4);
   const recurringTotal = recurring.reduce(
     (sum, item) => sum + item.averageMonthly,
     0,
@@ -235,18 +240,22 @@ export function OverviewTab({
         <div className="yj-card-title">
           <div>
             <strong>消费结构</strong>
-            <small>先看主角，想深挖再点进去</small>
+            <small>点击分类，查看细分类、商家和具体账单</small>
           </div>
-          <button
-            type="button"
-            className="yj-text-link"
-            onClick={() => onChangeTab("trends")}
-          >
-            看趋势 <ChevronRight size={14} />
-          </button>
+          {stats.groups.length > 4 && (
+            <button
+              type="button"
+              className="yj-text-link"
+              aria-expanded={showAllCategories}
+              aria-controls="insight-category-structure"
+              onClick={() => setShowAllCategories((current) => !current)}
+            >
+              {showAllCategories ? "收起分类" : `查看全部 ${stats.groups.length} 类`}
+            </button>
+          )}
         </div>
-        <div className="yj-overview-structure">
-          {stats.groups.slice(0, 4).map((group) => {
+        <div className="yj-overview-structure" id="insight-category-structure">
+          {visibleGroups.map((group) => {
             const pct = stats.expense
               ? Math.round((group.total / stats.expense) * 100)
               : 0;
@@ -555,29 +564,32 @@ export function HabitsTab({
   anomalies,
   rows,
   onEdit,
+  onAdd,
 }: {
   month: string;
-  calendar: {
-    days: SpendingCalendarDay[];
-    leadingBlankDays: number;
-    max: number;
-    highest: SpendingCalendarDay | null;
-    zeroSpendDays: number;
-  };
+  calendar: ReturnType<typeof spendingCalendar>;
   recurring: RecurringExpense[];
   recurringTotal: number;
   merchants: MerchantStat[];
   anomalies: SpendingAnomaly[];
   rows: Transaction[];
   onEdit: (row: Transaction) => void;
+  onAdd: (date: string) => void;
 }) {
-  const [selectedCalendarDay, setSelectedCalendarDay] = useState<number | null>(
-    null,
-  );
-
-  const selectedDay = selectedCalendarDay
-    ? calendar.days.find((item) => item.day === selectedCalendarDay) ?? null
-    : calendar.highest;
+  const [selectedCalendarDay, setSelectedCalendarDay] = useState<number | null>(null);
+  const today = localDate();
+  const recordedDays = calendar.days.filter((item) => item.count + item.incomeCount > 0);
+  const latestRecordedDay = recordedDays[recordedDays.length - 1];
+  const defaultDay = latestRecordedDay?.day ?? (today.startsWith(month) ? Number(today.slice(8)) : 1);
+  const selectedDay = calendar.days.find((item) => item.day === (selectedCalendarDay ?? defaultDay))!;
+  const dayLedger = dailyLedger(rows, selectedDay.date);
+  const dayNote = !dayLedger.rows.length
+    ? "这天还没有账单，想起来时随手补一笔。"
+    : !dayLedger.expenseCount
+      ? `这天记录了 ${dayLedger.incomeCount} 笔收入，钱包收到了补给。`
+      : dayLedger.expenseCount >= 5
+        ? `这天的钱包有点忙，${dayLedger.rows.length} 笔账单都在这里。`
+        : `这天记了 ${dayLedger.rows.length} 笔，每一笔都有迹可循。`;
 
   return (
     <div className="yj-insight-tab-panel" role="tabpanel">
@@ -585,8 +597,17 @@ export function HabitsTab({
         <div className="yj-card-title">
           <div>
             <strong>消费日历</strong>
-            <small>颜色越深，当天的钱包越忙</small>
+            <small>颜色表示支出，圆点表示有收入 · 点击日期看明细</small>
           </div>
+          {today.startsWith(month) && (
+            <button
+              type="button"
+              className="yj-text-link"
+              onClick={() => setSelectedCalendarDay(Number(today.slice(8)))}
+            >
+              今天
+            </button>
+          )}
         </div>
         <div className="yj-calendar-weekdays" aria-hidden="true">
           {["一", "二", "三", "四", "五", "六", "日"].map((day) => (
@@ -594,43 +615,94 @@ export function HabitsTab({
           ))}
         </div>
         <div className="yj-calendar-grid">
-          {Array.from(
-            { length: calendar.leadingBlankDays },
-            (_, index) => (
-              <span className="yj-calendar-blank" key={`blank-${index}`} />
-            ),
-          )}
+          {Array.from({ length: calendar.leadingBlankDays }, (_, index) => (
+            <span className="yj-calendar-blank" key={`blank-${index}`} />
+          ))}
           {calendar.days.map((item) => (
             <button
               type="button"
               key={item.date}
-              className={`yj-calendar-day level-${heatLevel(
-                item.total,
-                calendar.max,
-              )} ${selectedDay?.day === item.day ? "selected" : ""}`}
+              className={`yj-calendar-day level-${heatLevel(item.total, calendar.max)} ${selectedDay.day === item.day ? "selected" : ""}`}
               onClick={() => setSelectedCalendarDay(item.day)}
-              aria-label={`${item.date}，支出 ${money(item.total)} 元，共 ${item.count} 笔`}
-              title={`${item.date} · ¥${money(item.total)} · ${item.count}笔`}
+              aria-pressed={selectedDay.day === item.day}
+              aria-controls="calendar-day-ledger"
+              aria-label={`${item.date}，支出 ${money(item.total)} 元 ${item.count} 笔，收入 ${money(item.income)} 元 ${item.incomeCount} 笔，查看账单明细`}
+              title={`${item.date} · 支出 ¥${money(item.total)} · 收入 ¥${money(item.income)}`}
             >
               <span>{item.day}</span>
+              {item.incomeCount > 0 && <i className="yj-calendar-income-dot" aria-hidden="true" />}
             </button>
           ))}
         </div>
-        <div className="yj-calendar-detail">
-          {selectedDay ? (
-            <>
-              <div>
-                <span>{selectedDay.date}</span>
-                <strong>¥{money(selectedDay.total)}</strong>
-              </div>
-              <small>
-                {selectedDay.count} 笔支出 · 本月 {calendar.zeroSpendDays} 天零支出
-              </small>
-            </>
-          ) : (
-            <small>这个月还没有支出记录，钱包正在安静围观。</small>
+        <section className="yj-calendar-detail" id="calendar-day-ledger" aria-label="当天账单明细">
+          <div className="yj-calendar-detail-heading">
+            <div aria-live="polite" aria-atomic="true">
+              <h3>{Number(month.slice(5))}月{selectedDay.day}日的账单</h3>
+              <small>共 {dayLedger.rows.length} 笔 · 本月已记录 {recordedDays.length} 天</small>
+            </div>
+            <div className="yj-calendar-day-nav" aria-label="切换明细日期">
+              <button
+                type="button"
+                className="yj-month-step"
+                disabled={selectedDay.day === 1}
+                onClick={() => setSelectedCalendarDay(selectedDay.day - 1)}
+                aria-label="前一天的账单"
+              >
+                <ChevronLeft size={16} />
+              </button>
+              <button
+                type="button"
+                className="yj-month-step"
+                disabled={selectedDay.day === calendar.days.length}
+                onClick={() => setSelectedCalendarDay(selectedDay.day + 1)}
+                aria-label="后一天的账单"
+              >
+                <ChevronRight size={16} />
+              </button>
+            </div>
+          </div>
+          <div className="yj-calendar-totals">
+            <div><span>当天支出</span><strong>−¥{money(dayLedger.expense)}</strong></div>
+            <div><span>当天收入</span><strong className="yj-income">+¥{money(dayLedger.income)}</strong></div>
+          </div>
+          <div className="yj-calendar-note">
+            <p>{dayNote}</p>
+            <button type="button" className="yj-text-link" onClick={() => {
+              setSelectedCalendarDay(selectedDay.day);
+              onAdd(selectedDay.date);
+            }}>
+              <Plus size={14} /> 记这天一笔
+            </button>
+          </div>
+          {dayLedger.rows.length > 0 && (
+            <div className="yj-list yj-calendar-transactions">
+              {dayLedger.rows.map((row) => (
+                <button
+                  key={row.id}
+                  type="button"
+                  className="yj-row yj-calendar-transaction"
+                  aria-label={`编辑${row.title}，${row.type === "income" ? "收入" : "支出"} ${money(cents(row.amount))} 元`}
+                  onClick={() => {
+                    setSelectedCalendarDay(selectedDay.day);
+                    onEdit(row);
+                  }}
+                >
+                  <span className="yj-row-emoji" aria-hidden="true">{row.emoji}</span>
+                  <span className="yj-row-copy">
+                    <strong>{row.title}</strong>
+                    <small>{[row.category, row.subcategory, row.detail, row.merchant, row.account && !["未指定", "其他"].includes(row.account) ? row.account : ""].filter(Boolean).join(" · ")}</small>
+                  </span>
+                  <span className="yj-row-tail">
+                    <strong className={row.type === "income" ? "yj-income" : ""}>
+                      {row.type === "income" ? "+" : "−"}¥{money(cents(row.amount))}
+                    </strong>
+                    <ChevronRight size={14} aria-hidden="true" />
+                  </span>
+                </button>
+              ))}
+            </div>
           )}
-        </div>
+        </section>
       </section>
 
       <section className="yj-card yj-insight-card">

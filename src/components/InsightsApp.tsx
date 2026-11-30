@@ -54,36 +54,39 @@ export function InsightsApp() {
   const currentMonth = localDate().slice(0, 7);
   const [month, setMonth] = useState(currentMonth);
   const [tab, setTab] = useState<InsightsTab>("overview");
-  const [queryReady, setQueryReady] = useState(false);
   const [drill, setDrill] = useState<InsightDrill | null>(null);
   const [editing, setEditing] = useState<Transaction | undefined>();
   const [editorOpen, setEditorOpen] = useState(false);
+  const [entryDate, setEntryDate] = useState<string | undefined>();
 
   useEffect(() => {
-    const timer = window.setTimeout(() => {
+    const readLocation = () => {
       const params = new URLSearchParams(window.location.search);
       const queryTab = params.get("tab") as InsightsTab | null;
       const queryMonth = params.get("month");
-      if (queryTab && validTabs.has(queryTab)) setTab(queryTab);
-      if (queryMonth && /^\d{4}-\d{2}$/.test(queryMonth)) setMonth(queryMonth);
-      setQueryReady(true);
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, []);
+      setTab(queryTab && validTabs.has(queryTab) ? queryTab : "overview");
+      setMonth(queryMonth && /^\d{4}-(0[1-9]|1[0-2])$/.test(queryMonth)
+        ? (queryMonth > currentMonth ? currentMonth : queryMonth)
+        : currentMonth);
+      setDrill(null);
+    };
+    const timer = window.setTimeout(readLocation, 0);
+    window.addEventListener("popstate", readLocation);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("popstate", readLocation);
+    };
+  }, [currentMonth]);
 
-  useEffect(() => {
-    if (!queryReady) return;
+  const updateLocation = (nextTab: InsightsTab, nextMonth: string) => {
     const url = new URL(window.location.href);
-    if (tab === "overview") url.searchParams.delete("tab");
-    else url.searchParams.set("tab", tab);
-    if (month === currentMonth) url.searchParams.delete("month");
-    else url.searchParams.set("month", month);
-    window.history.replaceState(
-      null,
-      "",
-      `${url.pathname}${url.search}${url.hash}`,
-    );
-  }, [tab, month, queryReady, currentMonth]);
+    if (nextTab === "overview") url.searchParams.delete("tab");
+    else url.searchParams.set("tab", nextTab);
+    if (nextMonth === currentMonth) url.searchParams.delete("month");
+    else url.searchParams.set("month", nextMonth);
+    if (url.href !== window.location.href)
+      window.history.pushState(null, "", `${url.pathname}${url.search}${url.hash}`);
+  };
 
   const stats = summarize(ledger.rows, month);
   const comparison = compareToPreviousMonth(ledger.rows, month);
@@ -100,7 +103,6 @@ export function InsightsApp() {
   );
 
   const openEdit = (row: Transaction) => {
-    setDrill(null);
     setEditing(row);
     setEditorOpen(true);
   };
@@ -108,11 +110,15 @@ export function InsightsApp() {
   const changeTab = (next: InsightsTab) => {
     setTab(next);
     setDrill(null);
+    updateLocation(next, month);
+    window.scrollTo({ top: 0, behavior: "auto" });
   };
 
   const changeMonth = (next: string) => {
-    setMonth(next > currentMonth ? currentMonth : next);
+    const nextMonth = next > currentMonth ? currentMonth : next;
+    setMonth(nextMonth);
     setDrill(null);
+    updateLocation(tab, nextMonth);
   };
 
   return (
@@ -177,6 +183,7 @@ export function InsightsApp() {
 
         {tab === "overview" && (
           <OverviewTab
+            key={`overview-${month}`}
             stats={stats}
             report={report}
             monthPercent={comparison.percent}
@@ -190,7 +197,7 @@ export function InsightsApp() {
 
         {tab === "trends" && (
           <TrendsTab
-            key={month}
+            key={`trends-${month}`}
             rows={ledger.rows}
             month={month}
             trend={trend}
@@ -203,7 +210,7 @@ export function InsightsApp() {
 
         {tab === "habits" && (
           <HabitsTab
-            key={month}
+            key={`habits-${month}`}
             month={month}
             calendar={calendar}
             recurring={recurring}
@@ -212,10 +219,15 @@ export function InsightsApp() {
             anomalies={anomalies}
             rows={ledger.rows}
             onEdit={openEdit}
+            onAdd={(date) => {
+              setEditing(undefined);
+              setEntryDate(date);
+              setEditorOpen(true);
+            }}
           />
         )}
 
-        {tab === "habits" && <PurchaseCross key={month} rows={ledger.rows} month={month} onEdit={openEdit} />}
+        {tab === "habits" && <PurchaseCross key={`purchases-${month}`} rows={ledger.rows} month={month} onEdit={openEdit} />}
 
         {ledger.toast && <div className="yj-toast">{ledger.toast}</div>}
       </div>
@@ -233,13 +245,18 @@ export function InsightsApp() {
           className="yj-bottom-add"
           onClick={() => {
             setEditing(undefined);
+            setEntryDate(undefined);
             setEditorOpen(true);
           }}
           aria-label="快速记账"
         >
           <Plus size={24} />
         </button>
-        <Link href="/insights" className="active">
+        <Link href="/insights" className="active" onClick={(event) => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          event.preventDefault();
+          changeTab("overview");
+        }}>
           <BarChart3 size={19} />
           <span>洞察</span>
         </Link>
@@ -249,7 +266,7 @@ export function InsightsApp() {
         </Link>
       </nav>
 
-      {drill && (
+      {drill && !editorOpen && (
         <CategoryDrilldown
           rows={ledger.rows}
           month={month}
@@ -268,6 +285,7 @@ export function InsightsApp() {
           initial={editing}
           busy={ledger.busy || pwa.offline}
           defaultAccount={ledger.user?.defaultAccount ?? "未指定"}
+          defaultDate={entryDate}
           onClose={() => setEditorOpen(false)}
           onSave={ledger.save}
           onDelete={ledger.remove}

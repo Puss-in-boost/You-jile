@@ -6,7 +6,10 @@ import {
 } from "./categories";
 import { readAllPages } from "./pagination";
 import { draftSchema } from "./validation";
+import { matchesTransactionDraft } from "./transaction-idempotency";
+import { assertLedgerOperation, type LedgerOperationScope } from "./ledger-operation";
 import {
+  categoryUpdate,
   classifyWithCurrentRules,
   dependsOnRule,
   needsReclassification,
@@ -19,11 +22,14 @@ function requireSupabase() {
   return client;
 }
 
-async function currentSupabaseUser() {
+async function currentSupabaseUser(scope?: LedgerOperationScope) {
+  assertLedgerOperation(scope);
   const client = requireSupabase();
   const { data, error } = await client.auth.getUser();
+  assertLedgerOperation(scope);
   if (error) throw new Error(friendlySupabaseError(error, "登录状态读取失败"));
   if (!data.user) throw new Error("登录已过期，请重新登录");
+  assertLedgerOperation(scope, data.user.id);
   return data.user;
 }
 
@@ -70,6 +76,9 @@ function editableDraft(draft: Draft): Draft {
   // carry id / userId / createdAt / updatedAt metadata; feeding those runtime
   // fields back into the draft validator made edits depend on timestamp format.
   return {
+    ...(draft.id ? { id: draft.id } : {}),
+    ...(draft.createdAt ? { createdAt: draft.createdAt } : {}),
+    ...(draft.updatedAt ? { updatedAt: draft.updatedAt } : {}),
     type: draft.type,
     amount: draft.amount,
     category: draft.category,
@@ -106,17 +115,24 @@ function throwSupabase(error: { message?: string; code?: string } | null, fallba
 export async function request<T>(
   url: string,
   options: RequestInit = {},
+  scope?: LedgerOperationScope,
 ): Promise<T> {
+  assertLedgerOperation(scope);
   const headers = new Headers(options.headers);
   headers.set("Content-Type", "application/json");
+  if (scope) headers.set("X-Ledger-User", scope.userId);
   const client = getSupabase();
   if (client) {
     const { data } = await client.auth.getSession();
+    assertLedgerOperation(scope, data.session?.user.id ?? "");
     if (data.session)
       headers.set("Authorization", `Bearer ${data.session.access_token}`);
   }
+  assertLedgerOperation(scope);
   const response = await fetch(url, { ...options, headers, cache: "no-store" });
+  assertLedgerOperation(scope);
   const raw = await response.text();
+  assertLedgerOperation(scope);
   let data: unknown = null;
   if (raw.trim()) {
     try {
@@ -146,38 +162,49 @@ export async function request<T>(
   return data as T;
 }
 
-async function readUserRows(table: "transactions" | "user_category_rules", userId: string) {
+async function readUserRows(table: "transactions" | "user_category_rules", userId: string, scope?: LedgerOperationScope) {
+  assertLedgerOperation(scope, userId);
   const client = requireSupabase();
   const data = await readAllPages(async (from, to) => {
+    assertLedgerOperation(scope, userId);
     const result = await client.from(table).select("*").eq("user_id", userId)
       .order("id", { ascending: true }).range(from, to);
+    assertLedgerOperation(scope, userId);
     if (result.error) throwSupabase(result.error, "读取历史账单或分类规则失败");
     return result.data ?? [];
   });
+  assertLedgerOperation(scope, userId);
   return { data, error: null };
 }
 
-export async function getTransactions(): Promise<{
+export async function getTransactions(scope?: LedgerOperationScope): Promise<{
   transactions: Transaction[];
   rules: CategoryRule[];
+  userId: string;
 }> {
+  assertLedgerOperation(scope);
   if (!hasSupabase) {
-    return request<{ transactions: Transaction[]; rules: CategoryRule[] }>(
-      "/api/transactions",
+    const result = await request<{ transactions: Transaction[]; rules: CategoryRule[]; userId: string }>(
+      "/api/transactions", {}, scope,
     );
+    assertLedgerOperation(scope, result.userId);
+    return result;
   }
 
-  const user = await currentSupabaseUser();
+  const user = await currentSupabaseUser(scope);
+  assertLedgerOperation(scope, user.id);
   const [transactionsResult, rulesResult] = await Promise.all([
-    readUserRows("transactions", user.id),
-    readUserRows("user_category_rules", user.id),
+    readUserRows("transactions", user.id, scope),
+    readUserRows("user_category_rules", user.id, scope),
   ]);
+  assertLedgerOperation(scope, user.id);
 
   if (transactionsResult.error)
     throwSupabase(transactionsResult.error, "读取账单失败");
   if (rulesResult.error) throwSupabase(rulesResult.error, "读取分类规则失败");
 
   return {
+    userId: user.id,
     transactions: (transactionsResult.data ?? []).map((row) =>
       mapTransaction(row as Record<string, unknown>),
     ).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id)),
@@ -187,23 +214,27 @@ export async function getTransactions(): Promise<{
   };
 }
 
-export async function createTransaction(draft: Draft): Promise<Transaction> {
+export async function createTransaction(draft: Draft, scope?: LedgerOperationScope): Promise<Transaction> {
+  assertLedgerOperation(scope);
   if (!hasSupabase) {
     return request<Transaction>("/api/transactions", {
       method: "POST",
-      body: JSON.stringify(draft),
-    });
+      body: JSON.stringify({ ...draft, id: draft.id ?? crypto.randomUUID() }),
+    }, scope);
   }
 
   const parsed = draftSchema.safeParse(editableDraft(draft));
   if (!parsed.success) throw new Error(draftValidationMessage(parsed.error));
   const client = requireSupabase();
-  const user = await currentSupabaseUser();
+  const user = await currentSupabaseUser(scope);
+  assertLedgerOperation(scope, user.id);
   const payload = parsed.data;
+  const id = payload.id ?? crypto.randomUUID();
   const pair = normalizeCategoryPair(payload.category, payload.subcategory);
   const { data, error } = await client
     .from("transactions")
-    .insert({
+    .upsert({
+      id,
       user_id: user.id,
       type: payload.type,
       amount: payload.amount,
@@ -216,28 +247,49 @@ export async function createTransaction(draft: Draft): Promise<Transaction> {
       transaction_date: payload.date,
       source: payload.source,
       account: payload.account,
-    })
+      ...(payload.createdAt ? { created_at: payload.createdAt } : {}),
+      ...(payload.updatedAt ? { updated_at: payload.updatedAt } : {}),
+    }, { onConflict: "id", ignoreDuplicates: true })
     .select("*")
-    .single();
-  if (error || !data) throwSupabase(error, "保存账单失败");
-  return mapTransaction(data as Record<string, unknown>);
+    .maybeSingle();
+
+  assertLedgerOperation(scope, user.id);
+  if (data) return mapTransaction(data as Record<string, unknown>);
+  if (error) throwSupabase(error, "保存账单失败");
+
+  // A retry after a lost response may hit an already committed row. Treat an
+  // identical row as success, while never overwriting a different transaction.
+  const { data: existing, error: lookupError } = await client
+    .from("transactions")
+    .select("*")
+    .eq("id", id)
+    .eq("user_id", user.id)
+    .maybeSingle();
+  assertLedgerOperation(scope, user.id);
+  if (lookupError) throwSupabase(lookupError, "确认账单保存状态失败");
+  if (existing && matchesTransactionDraft(existing as Record<string, unknown>, payload, user.id))
+    return mapTransaction(existing as Record<string, unknown>);
+  throw new Error("账单 ID 已被其他内容占用，请重新整理后再试");
 }
 
 export async function updateTransaction(
   id: string,
   draft: Draft,
+  scope?: LedgerOperationScope,
 ): Promise<Transaction> {
+  assertLedgerOperation(scope);
   if (!hasSupabase) {
     return request<Transaction>("/api/transactions", {
       method: "PUT",
       body: JSON.stringify({ ...draft, id }),
-    });
+    }, scope);
   }
 
   const parsed = draftSchema.safeParse(editableDraft(draft));
   if (!parsed.success) throw new Error(draftValidationMessage(parsed.error));
   const client = requireSupabase();
-  const user = await currentSupabaseUser();
+  const user = await currentSupabaseUser(scope);
+  assertLedgerOperation(scope, user.id);
 
   const { data: old, error: oldError } = await client
     .from("transactions")
@@ -245,6 +297,7 @@ export async function updateTransaction(
     .eq("id", id)
     .eq("user_id", user.id)
     .maybeSingle();
+  assertLedgerOperation(scope, user.id);
   if (oldError) throwSupabase(oldError, "读取原账单失败");
   if (!old) throw new Error("账单不存在或已被删除");
 
@@ -274,6 +327,7 @@ export async function updateTransaction(
     .eq("user_id", user.id)
     .select("*")
     .single();
+  assertLedgerOperation(scope, user.id);
   if (error || !data) throwSupabase(error, "更新账单失败");
 
   if (
@@ -292,21 +346,24 @@ export async function updateTransaction(
       },
       { onConflict: "user_id,normalized_keyword" },
     );
+    assertLedgerOperation(scope, user.id);
     if (ruleError) console.warn("分类偏好保存失败", friendlySupabaseError(ruleError));
   }
 
   return mapTransaction(data as Record<string, unknown>);
 }
 
-export async function deleteTransaction(id: string): Promise<Transaction> {
+export async function deleteTransaction(id: string, scope?: LedgerOperationScope): Promise<Transaction> {
+  assertLedgerOperation(scope);
   if (!hasSupabase) {
     return request<Transaction>(`/api/transactions?id=${id}`, {
       method: "DELETE",
-    });
+    }, scope);
   }
 
   const client = requireSupabase();
-  const user = await currentSupabaseUser();
+  const user = await currentSupabaseUser(scope);
+  assertLedgerOperation(scope, user.id);
   const { data, error } = await client
     .from("transactions")
     .delete()
@@ -314,44 +371,16 @@ export async function deleteTransaction(id: string): Promise<Transaction> {
     .eq("user_id", user.id)
     .select("*")
     .single();
+  assertLedgerOperation(scope, user.id);
   if (error || !data) throwSupabase(error, "删除账单失败");
   return mapTransaction(data as Record<string, unknown>);
 }
 
-export async function restoreTransaction(row: Transaction): Promise<Transaction> {
-  if (!hasSupabase) {
-    return request<Transaction>("/api/transactions", {
-      method: "POST",
-      body: JSON.stringify(row),
-    });
-  }
-
-  const client = requireSupabase();
-  const user = await currentSupabaseUser();
-  const pair = normalizeCategoryPair(row.category, row.subcategory);
-  const { data, error } = await client
-    .from("transactions")
-    .insert({
-      id: row.id,
-      user_id: user.id,
-      type: row.type,
-      amount: row.amount,
-      category: pair.category,
-      subcategory: pair.subcategory,
-      emoji: getDisplayEmoji(pair.category, pair.subcategory),
-      merchant: row.merchant ?? "",
-      detail: row.detail ?? "",
-      title: row.title,
-      transaction_date: row.date,
-      source: row.source,
-      account: row.account,
-      created_at: row.createdAt,
-      updated_at: row.updatedAt,
-    })
-    .select("*")
-    .single();
-  if (error || !data) throwSupabase(error, "恢复账单失败");
-  return mapTransaction(data as Record<string, unknown>);
+export async function restoreTransaction(row: Transaction, scope?: LedgerOperationScope): Promise<Transaction> {
+  const ownerScope = scope ?? { userId: row.userId };
+  assertLedgerOperation(ownerScope, row.userId);
+  // Keep the original ID and timestamps, including offset and sub-millisecond precision.
+  return createTransaction(row, ownerScope);
 }
 
 function fallbackProfile(email: string) {
@@ -364,25 +393,31 @@ function fallbackProfile(email: string) {
   };
 }
 
-async function signedAvatarUrl(path: string) {
+async function signedAvatarUrl(path: string, scope?: LedgerOperationScope) {
+  assertLedgerOperation(scope);
   if (!path) return "";
   const client = requireSupabase();
   const { data, error } = await client.storage.from("avatars").createSignedUrl(path, 3600);
+  assertLedgerOperation(scope);
   if (error) return "";
   return data?.signedUrl ?? "";
 }
 
-export async function getUser(): Promise<{ user: User | null; supabase: boolean }> {
+export async function getUser(scope?: LedgerOperationScope): Promise<{ user: User | null; supabase: boolean }> {
+  assertLedgerOperation(scope);
   if (!hasSupabase) {
-    return request<{ user: User | null; supabase: boolean }>("/api/auth");
+    const result = await request<{ user: User | null; supabase: boolean }>("/api/auth", {}, scope);
+    assertLedgerOperation(scope, result.user?.id ?? "");
+    return result;
   }
 
   const client = requireSupabase();
   const { data, error } = await client.auth.getUser();
-  if (error) {
+  if (error || !data.user) {
+    assertLedgerOperation(scope, "");
     return { user: null, supabase: true };
   }
-  if (!data.user) return { user: null, supabase: true };
+  assertLedgerOperation(scope, data.user.id);
 
   const email = data.user.email || "";
   const fallback = fallbackProfile(email);
@@ -392,6 +427,7 @@ export async function getUser(): Promise<{ user: User | null; supabase: boolean 
     .eq("user_id", data.user.id)
     .maybeSingle();
 
+  assertLedgerOperation(scope, data.user.id);
   let resolved = profile as Record<string, unknown> | null;
   if (profileError) {
     const message = profileError.message.toLowerCase();
@@ -406,14 +442,27 @@ export async function getUser(): Promise<{ user: User | null; supabase: boolean 
         display_name: fallback.displayName,
         default_account: fallback.defaultAccount,
         currency: fallback.currency,
-      })
+      }, { onConflict: "user_id", ignoreDuplicates: true })
       .select("display_name,avatar_path,default_account,currency")
-      .single();
-    if (!insertError) resolved = inserted as Record<string, unknown>;
+      .maybeSingle();
+    assertLedgerOperation(scope, data.user.id);
+    if (!insertError) {
+      resolved = inserted as Record<string, unknown> | null;
+      if (!inserted) {
+        const { data: concurrentProfile, error: reloadError } = await client
+          .from("profiles")
+          .select("display_name,avatar_path,default_account,currency")
+          .eq("user_id", data.user.id)
+          .maybeSingle();
+        assertLedgerOperation(scope, data.user.id);
+        if (!reloadError) resolved = concurrentProfile as Record<string, unknown> | null;
+      }
+    }
   }
 
   const avatarPath = String(resolved?.avatar_path ?? "");
-  const avatarUrl = await signedAvatarUrl(avatarPath);
+  const avatarUrl = await signedAvatarUrl(avatarPath, scope);
+  assertLedgerOperation(scope, data.user.id);
   return {
     user: {
       id: data.user.id,
@@ -433,13 +482,15 @@ export async function updateUserProfile(input: {
   displayName: string;
   defaultAccount: string;
   currency?: string;
-}) {
+}, scope?: LedgerOperationScope) {
+  assertLedgerOperation(scope);
   if (!hasSupabase) throw new Error("云端账号未启用，无法编辑个人资料");
   const displayName = input.displayName.trim();
   if (!displayName) throw new Error("昵称不能为空");
   if (displayName.length > 40) throw new Error("昵称最多 40 个字符");
   const client = requireSupabase();
-  const user = await currentSupabaseUser();
+  const user = await currentSupabaseUser(scope);
+  assertLedgerOperation(scope, user.id);
   const { error } = await client.from("profiles").upsert({
     user_id: user.id,
     display_name: displayName,
@@ -447,55 +498,67 @@ export async function updateUserProfile(input: {
     currency: input.currency || "CNY",
     updated_at: new Date().toISOString(),
   });
+  assertLedgerOperation(scope, user.id);
   if (error) throwSupabase(error, "个人资料保存失败");
 }
 
-export async function uploadUserAvatar(file: File) {
+export async function uploadUserAvatar(file: File, scope?: LedgerOperationScope) {
+  assertLedgerOperation(scope);
   if (!hasSupabase) throw new Error("云端账号未启用，无法上传头像");
   if (!file.type.match(/^image\/(jpeg|png|webp)$/)) {
     throw new Error("头像只支持 JPG、PNG 或 WebP");
   }
   if (file.size > 3 * 1024 * 1024) throw new Error("头像大小不能超过 3MB");
   const client = requireSupabase();
-  const user = await currentSupabaseUser();
+  const user = await currentSupabaseUser(scope);
+  assertLedgerOperation(scope, user.id);
   const { data: existingProfile } = await client
     .from("profiles")
     .select("avatar_path")
     .eq("user_id", user.id)
     .maybeSingle();
+  assertLedgerOperation(scope, user.id);
   const previousPath = String(existingProfile?.avatar_path ?? "");
   const ext = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
   const path = `${user.id}/avatar.${ext}`;
   const { error: uploadError } = await client.storage
     .from("avatars")
     .upload(path, file, { upsert: true, contentType: file.type, cacheControl: "3600" });
+  assertLedgerOperation(scope, user.id);
   if (uploadError) throwSupabase(uploadError, "头像上传失败");
   const { error: profileError } = await client.from("profiles").upsert({
     user_id: user.id,
     avatar_path: path,
     updated_at: new Date().toISOString(),
   });
+  assertLedgerOperation(scope, user.id);
   if (profileError) throwSupabase(profileError, "头像保存失败");
   if (previousPath && previousPath !== path) {
     await client.storage.from("avatars").remove([previousPath]);
   }
+  assertLedgerOperation(scope, user.id);
   return path;
 }
 
-export async function removeUserAvatar() {
+export async function removeUserAvatar(scope?: LedgerOperationScope) {
+  assertLedgerOperation(scope);
   if (!hasSupabase) return;
   const client = requireSupabase();
-  const user = await currentSupabaseUser();
+  const user = await currentSupabaseUser(scope);
+  assertLedgerOperation(scope, user.id);
   const { data: profile } = await client
     .from("profiles")
     .select("avatar_path")
     .eq("user_id", user.id)
     .maybeSingle();
+  assertLedgerOperation(scope, user.id);
   const avatarPath = String(profile?.avatar_path ?? "");
   if (avatarPath) await client.storage.from("avatars").remove([avatarPath]);
+  assertLedgerOperation(scope, user.id);
   const { error } = await client
     .from("profiles")
     .upsert({ user_id: user.id, avatar_path: "", updated_at: new Date().toISOString() });
+  assertLedgerOperation(scope, user.id);
   if (error) throwSupabase(error, "头像移除失败");
 }
 
@@ -503,19 +566,22 @@ export async function upsertUserCategoryRule(
   keyword: string,
   category: string,
   subcategory = "",
+  scope?: LedgerOperationScope,
 ) {
+  assertLedgerOperation(scope);
   if (!hasSupabase) {
     return request("/api/rules", {
       method: "POST",
       body: JSON.stringify({ keyword, category, subcategory }),
-    });
+    }, scope);
   }
 
   const trimmed = keyword.trim();
   if (!trimmed) throw new Error("请输入关键词");
   const pair = normalizeCategoryPair(category, subcategory);
   const client = requireSupabase();
-  const user = await currentSupabaseUser();
+  const user = await currentSupabaseUser(scope);
+  assertLedgerOperation(scope, user.id);
   const { data, error } = await client
     .from("user_category_rules")
     .upsert(
@@ -531,20 +597,23 @@ export async function upsertUserCategoryRule(
     )
     .select("*")
     .single();
+  assertLedgerOperation(scope, user.id);
   if (error) throwSupabase(error, "分类偏好保存失败");
   return data;
 }
 
-export async function deleteUserCategoryRule(id: string) {
+export async function deleteUserCategoryRule(id: string, scope?: LedgerOperationScope) {
+  assertLedgerOperation(scope);
   if (!hasSupabase) {
     return request<{ ok: boolean; reclassified: number }>(
       `/api/rules?id=${id}`,
-      { method: "DELETE" },
+      { method: "DELETE" }, scope,
     );
   }
 
   const client = requireSupabase();
-  const user = await currentSupabaseUser();
+  const user = await currentSupabaseUser(scope);
+  assertLedgerOperation(scope, user.id);
 
   const [ruleResult, rulesResult, transactionsResult] = await Promise.all([
     client
@@ -553,10 +622,11 @@ export async function deleteUserCategoryRule(id: string) {
       .eq("id", id)
       .eq("user_id", user.id)
       .maybeSingle(),
-    readUserRows("user_category_rules", user.id),
-    readUserRows("transactions", user.id),
+    readUserRows("user_category_rules", user.id, scope),
+    readUserRows("transactions", user.id, scope),
   ]);
 
+  assertLedgerOperation(scope, user.id);
   if (ruleResult.error)
     throwSupabase(ruleResult.error, "读取待删除分类偏好失败");
   if (rulesResult.error)
@@ -580,20 +650,20 @@ export async function deleteUserCategoryRule(id: string) {
     .delete()
     .eq("id", id)
     .eq("user_id", user.id);
+  assertLedgerOperation(scope, user.id);
   if (deleteError) throwSupabase(deleteError, "删除分类偏好失败");
 
   for (const next of affected) {
+    assertLedgerOperation(scope, user.id);
     const { error: updateError } = await client
       .from("transactions")
       .update({
-        type: next.type,
-        category: next.category,
-        subcategory: next.subcategory,
-        emoji: next.emoji,
+        ...categoryUpdate(next),
         updated_at: new Date().toISOString(),
       })
       .eq("id", next.id)
       .eq("user_id", user.id);
+    assertLedgerOperation(scope, user.id);
     if (updateError)
       throwSupabase(updateError, "分类偏好已删除，但历史账单回滚失败");
   }
@@ -601,20 +671,23 @@ export async function deleteUserCategoryRule(id: string) {
   return { ok: true, reclassified: affected.length };
 }
 
-export async function reclassifyTransactionsToCurrentRules() {
+export async function reclassifyTransactionsToCurrentRules(scope?: LedgerOperationScope) {
+  assertLedgerOperation(scope);
   if (!hasSupabase) {
     return request<{ ok: boolean; reclassified: number }>("/api/rules", {
       method: "PATCH",
-    });
+    }, scope);
   }
 
   const client = requireSupabase();
-  const user = await currentSupabaseUser();
+  const user = await currentSupabaseUser(scope);
+  assertLedgerOperation(scope, user.id);
   const [rulesResult, transactionsResult] = await Promise.all([
-    readUserRows("user_category_rules", user.id),
-    readUserRows("transactions", user.id),
+    readUserRows("user_category_rules", user.id, scope),
+    readUserRows("transactions", user.id, scope),
   ]);
 
+  assertLedgerOperation(scope, user.id);
   if (rulesResult.error)
     throwSupabase(rulesResult.error, "读取分类偏好失败");
   if (transactionsResult.error)
@@ -629,17 +702,16 @@ export async function reclassifyTransactionsToCurrentRules() {
     .map((row) => classifyWithCurrentRules(row, currentRules));
 
   for (const next of affected) {
+    assertLedgerOperation(scope, user.id);
     const { error } = await client
       .from("transactions")
       .update({
-        type: next.type,
-        category: next.category,
-        subcategory: next.subcategory,
-        emoji: next.emoji,
+        ...categoryUpdate(next),
         updated_at: new Date().toISOString(),
       })
       .eq("id", next.id)
       .eq("user_id", user.id);
+    assertLedgerOperation(scope, user.id);
     if (error) throwSupabase(error, "重新整理历史分类失败");
   }
 

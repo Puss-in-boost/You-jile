@@ -100,6 +100,9 @@ export async function currentUser(req: Request): Promise<User | null> {
 export async function requireUser(req: Request) {
   const user = await currentUser(req);
   if (!user) throw new ApiError("登录已过期，请重新登录", 401);
+  const expectedUserId = req.headers.get("X-Ledger-User");
+  if (expectedUserId && expectedUserId !== user.id)
+    throw new ApiError("登录状态已变化，请确认当前账本后再操作", 409);
   return user;
 }
 export type DatabaseTransaction = Parameters<

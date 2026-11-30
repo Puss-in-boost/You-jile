@@ -108,39 +108,38 @@ export function CategoryDrilldown({
       onClick={(event) => event.target === event.currentTarget && onClose()}
     >
       <div
-        className="modal"
+        className="modal yj-insight-drill"
         role="dialog"
         aria-modal="true"
         aria-labelledby="insight-drill-title"
       >
-        <div className="modal-header">
-          <div>
-            <span className="eyebrow">SPENDING BREAKDOWN</span>
-            <h2 id="insight-drill-title">
-              {drill.subcategory
-                ? `${drill.subcategory} 花在了哪里`
-                : `${drill.category} 都花在哪了`}
-            </h2>
+        <div className="yj-insight-drill-nav">
+          <div className="modal-header">
+            <div>
+              <span className="eyebrow">SPENDING BREAKDOWN</span>
+              <h2 id="insight-drill-title">
+                {drill.subcategory
+                  ? `${drill.subcategory} 花在了哪里`
+                  : `${drill.category} 都花在哪了`}
+              </h2>
+            </div>
+            <button
+              className="icon-button"
+              onClick={onClose}
+              aria-label="关闭洞察详情"
+            >
+              <X size={21} />
+            </button>
           </div>
-          <button
-            className="icon-button"
-            onClick={onClose}
-            aria-label="关闭洞察详情"
-          >
-            <X size={21} />
-          </button>
-        </div>
 
-        {drill.subcategory && (
           <button
             type="button"
             className="login-back"
-            onClick={onBack}
-            style={{ marginBottom: 14 }}
+            onClick={drill.subcategory ? onBack : onClose}
           >
-            <ArrowLeft size={14} /> 返回{drill.category}细分
+            <ArrowLeft size={14} /> {drill.subcategory ? `返回${drill.category}细分` : "返回消费结构"}
           </button>
-        )}
+        </div>
 
         <div className="yj-stat-grid" style={{ marginBottom: 18 }}>
           <div className="yj-card yj-stat">

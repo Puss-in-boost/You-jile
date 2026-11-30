@@ -15,11 +15,13 @@ import {
   normalizeCategoryPair,
 } from "@/lib/categories";
 import { mapTransactionRowToTransaction } from "@/lib/mapper";
+import { matchesTransactionDraft } from "@/lib/transaction-idempotency";
 
 export async function GET(req: Request) {
   try {
     const user = await requireUser(req);
     const data = await withUser(user.id, async (tx) => ({
+      userId: user.id,
       transactions: (
         await tx
           .select()
@@ -44,16 +46,9 @@ export async function POST(req: Request) {
     const user = await requireUser(req);
     const parsed = draftSchema.safeParse(await req.json());
     if (!parsed.success) throw new ApiError("请检查金额、分类、标题和日期");
-    const { id, createdAt, ...draft } = parsed.data;
+    const { id, createdAt, updatedAt, ...draft } = parsed.data;
     const pair = normalizeCategoryPair(draft.category, draft.subcategory);
     const row = await withUser(user.id, async (tx) => {
-      if (id) {
-        const [exists] = await tx
-          .select({ id: transactions.id })
-          .from(transactions)
-          .where(eq(transactions.id, id));
-        if (exists) throw new ApiError("该账单已存在，请勿重复恢复", 409);
-      }
       const [row] = await tx
         .insert(transactions)
         .values({
@@ -64,8 +59,19 @@ export async function POST(req: Request) {
           userId: user.id,
           emoji: getDisplayEmoji(pair.category, pair.subcategory),
           ...(createdAt ? { createdAt: new Date(createdAt) } : {}),
+          ...(updatedAt ? { updatedAt: new Date(updatedAt) } : {}),
         })
+        .onConflictDoNothing({ target: transactions.id })
         .returning();
+      if (!row && id) {
+        const [existing] = await tx
+          .select()
+          .from(transactions)
+          .where(eq(transactions.id, id));
+        if (existing && matchesTransactionDraft(existing, { ...draft, category: pair.category, subcategory: pair.subcategory }, user.id)) return existing;
+        throw new ApiError("账单 ID 已存在，但内容不一致", 409);
+      }
+      if (!row) throw new ApiError("账单保存失败，请稍后重试");
       return row;
     });
     return Response.json(mapTransactionRowToTransaction(row), { status: 201 });

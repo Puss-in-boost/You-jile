@@ -29,6 +29,7 @@ export function EntryModal({
   initial,
   busy,
   defaultAccount = "未指定",
+  defaultDate = localDate(),
   onClose,
   onSave,
   onDelete,
@@ -36,6 +37,7 @@ export function EntryModal({
   initial?: Transaction;
   busy: boolean;
   defaultAccount?: string;
+  defaultDate?: string;
   onClose: () => void;
   onSave: (draft: Draft, id?: string) => Promise<{ ok: boolean; error?: string }>;
   onDelete: (row: Transaction) => Promise<void>;
@@ -62,7 +64,7 @@ export function EntryModal({
           subcategory: "正餐",
           emoji: "🍜",
           title: "",
-          date: localDate(),
+          date: defaultDate,
           source: "manual",
           account: accounts.includes(defaultAccount) ? defaultAccount : "未指定",
         },
