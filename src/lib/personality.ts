@@ -1,5 +1,5 @@
 import type { Transaction } from "@/types";
-import { cents, localDate, shiftDate } from "./dates";
+import { cents, localDate, money, shiftDate } from "./dates";
 
 function expenseRows(rows: Transaction[]) {
   return rows.filter((row) => row.type === "expense");
@@ -89,18 +89,31 @@ export function walletWeather(
   const ready = history.calendarDays >= 7 && baselineDaily > 0;
   const category = dominantCategory(rows, date);
 
-  if (!todayTotal) {
+  const todayRows = rows.filter((row) => row.date === date);
+  if (!todayRows.length) {
     return {
-      emoji: "☀️",
-      label: "钱包晴空",
-      headline: "今天钱包几乎没出门。",
-      detail: ready
-        ? `近期日均约 ¥${(baselineDaily / 100).toFixed(0)}，今天暂时是零支出天气。`
-        : "今天暂时没有支出，气象站也在安静值班。",
+      emoji: "📝",
+      label: "今日待记录",
+      headline: "今天还没有留下账单。",
+      detail: "记下收入或支出后，再看看今天的钱包天气。",
       todayTotal,
       baselineDaily,
-      ratio: ready ? 0 : null,
-      ready,
+      ratio: null,
+      ready: false,
+    };
+  }
+
+  if (!todayRows.some((row) => row.type === "expense")) {
+    const income = todayRows.reduce((sum, row) => sum + cents(row.amount), 0);
+    return {
+      emoji: "💰",
+      label: "收入已记录",
+      headline: `今天记录了 ${todayRows.length} 笔收入。`,
+      detail: `已记录收入 ¥${money(income)}，暂未记录支出。`,
+      todayTotal,
+      baselineDaily,
+      ratio: null,
+      ready: false,
     };
   }
 
@@ -196,8 +209,20 @@ export function jileIndex(
   const baselineCount = history.counts.length
     ? history.counts.reduce((sum, value) => sum + value, 0) / history.counts.length
     : 0;
-  const today = rows.filter((row) => row.type === "expense" && row.date === date);
+  const todayRows = rows.filter((row) => row.date === date);
+  const today = todayRows.filter((row) => row.type === "expense");
   const todayTotal = today.reduce((sum, row) => sum + cents(row.amount), 0);
+
+  if (!today.length) {
+    return {
+      score: null,
+      label: todayRows.length ? "收入已记录" : "今日待记录",
+      detail: todayRows.length
+        ? "今天已留下收入记录，支出指数等待支出记录后再计算。"
+        : "今天还没有账单记录，先留下一笔生活，再看看指数。",
+      ready: false,
+    };
+  }
 
   if (history.calendarDays < 7 || baselineDaily <= 0) {
     return {
@@ -205,15 +230,6 @@ export function jileIndex(
       label: "指数观察中",
       detail: `目前只有 ${history.calendarDays} 天可比历史，先不急着给钱包打分。`,
       ready: false,
-    };
-  }
-
-  if (!today.length) {
-    return {
-      score: 0,
-      label: "钱包隐身",
-      detail: "今天还没发生支出，指数暂时贴着地板走。",
-      ready: true,
     };
   }
 
@@ -316,6 +332,7 @@ export function spendingArchaeology(
   const sameTitle = expenseRows(rows)
     .filter(
       (row) =>
+        row.date <= date &&
         row.title.normalize("NFKC").trim().toLowerCase() ===
         candidate.title.normalize("NFKC").trim().toLowerCase(),
     )

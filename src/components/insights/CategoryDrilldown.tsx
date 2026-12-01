@@ -1,20 +1,11 @@
 "use client";
 
 import { ArrowLeft, ChevronRight, X } from "lucide-react";
-import { cents, dateLabel, money } from "@/lib/dates";
+import { dateLabel, money } from "@/lib/dates";
+import { buildCategoryDrilldown, type InsightDrill } from "@/lib/category-drilldown";
 import type { Transaction } from "@/types";
 
-export type InsightDrill = {
-  category: string;
-  subcategory?: string;
-};
-
-type BreakdownItem = {
-  name: string;
-  total: number;
-  count: number;
-  emoji: string;
-};
+export type { InsightDrill } from "@/lib/category-drilldown";
 
 function buttonReset(): React.CSSProperties {
   return {
@@ -30,37 +21,10 @@ function buttonReset(): React.CSSProperties {
   };
 }
 
-function total(rows: Transaction[]) {
-  return rows.reduce((sum, row) => sum + cents(row.amount), 0);
-}
-
-function groupRows(
-  rows: Transaction[],
-  nameFor: (row: Transaction) => string,
-): BreakdownItem[] {
-  const map = new Map<string, BreakdownItem>();
-  for (const row of rows) {
-    const name = nameFor(row).trim() || "未命名";
-    const current = map.get(name);
-    if (current) {
-      current.total += cents(row.amount);
-      current.count += 1;
-    } else {
-      map.set(name, {
-        name,
-        total: cents(row.amount),
-        count: 1,
-        emoji: row.emoji,
-      });
-    }
-  }
-  return [...map.values()].sort((a, b) => b.total - a.total);
-}
-
 export function CategoryDrilldown({
   rows,
   month,
-  drill,
+  drill: requestedDrill,
   onBack,
   onClose,
   onOpenSubcategory,
@@ -74,33 +38,15 @@ export function CategoryDrilldown({
   onOpenSubcategory: (subcategory: string) => void;
   onEdit: (row: Transaction) => void;
 }) {
-  const categoryRows = rows.filter(
-    (row) =>
-      row.type === "expense" &&
-      row.date.startsWith(month) &&
-      row.category === drill.category,
-  );
-  const categoryTotal = total(categoryRows);
-  const subcategories = groupRows(
-    categoryRows,
-    (row) => row.subcategory || "未细分",
-  );
-  const selectedRows = drill.subcategory
-    ? categoryRows.filter(
-        (row) => (row.subcategory || "未细分") === drill.subcategory,
-      )
-    : categoryRows;
-  const selectedTotal = total(selectedRows);
-  const merchants = drill.subcategory
-    ? groupRows(
-        selectedRows,
-        (row) => row.merchant?.trim() || row.title || drill.subcategory || drill.category,
-      )
-    : [];
-  const sortedRows = [...selectedRows].sort(
-    (a, b) =>
-      b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt),
-  );
+  const {
+    drill,
+    categoryTotal,
+    subcategories,
+    selectedRows,
+    selectedTotal,
+    merchants,
+    sortedRows,
+  } = buildCategoryDrilldown(rows, month, requestedDrill);
 
   return (
     <div

@@ -1,12 +1,8 @@
 import type { Transaction } from "@/types";
-import { cents, localDate, money, shiftMonth } from "./dates";
+import { cents, localDate, money } from "./dates";
+import { reportPeriod } from "./financial-report";
+import { ledgerTotals } from "./ledger-view";
 import { monthlyReport, merchantStats, summarize } from "./stats";
-
-function daysBetween(from: string, to: string) {
-  const start = new Date(`${from}T12:00:00`).getTime();
-  const end = new Date(`${to}T12:00:00`).getTime();
-  return Math.max(0, Math.round((end - start) / 86400000));
-}
 
 function titleKey(title: string) {
   return title.normalize("NFKC").trim().toLowerCase().replace(/\s+/g, "");
@@ -21,20 +17,42 @@ export type MonthlyStory = {
 export function monthlyStory(
   rows: Transaction[],
   month = localDate().slice(0, 7),
+  date = localDate(),
 ): MonthlyStory {
-  const summary = summarize(rows, month);
+  const recordedRows = rows.filter((row) => row.date <= date);
+  const summary = summarize(recordedRows, month);
   const expenses = summary.selected.filter((row) => row.type === "expense");
-  if (!expenses.length) {
+  if (!summary.selected.length) {
     return {
       ready: false,
       title: "这个月的剧情还没开场",
-      lines: ["再记几笔，记忆馆才有素材开始讲故事。"],
+      lines: ["本月暂时没有账单记录，记忆馆在等第一段生活。"],
     };
   }
 
-  const report = monthlyReport(rows, month);
-  const merchants = merchantStats(rows, month, 3);
-  const previous = summarize(rows, shiftMonth(month, -1));
+  if (!expenses.length) {
+    return {
+      ready: true,
+      title: `${Number(month.slice(5))} 月的收入篇`,
+      lines: [
+        `💰 这个月记录了 ${summary.selected.length} 笔收入，合计 ¥${money(summary.income)}。`,
+        "📒 账本暂未记录本月支出，后续收支会继续写进这页。",
+      ],
+    };
+  }
+
+  const report = monthlyReport(recordedRows, month);
+  const merchants = merchantStats(recordedRows, month, 3);
+  const period = reportPeriod({ mode: "month", start: "", end: "" }, month, date);
+  const previous = ledgerTotals(recordedRows.filter(
+    (row) => row.date >= period.previousStart && row.date <= period.previousEnd,
+  ));
+  const expensePercent = previous.expense > 0
+    ? Math.round(((summary.expense - previous.expense) / previous.expense) * 100)
+    : null;
+  const comparisonPrefix = period.partial
+    ? `截至 ${Number(period.end.slice(5, 7))} 月 ${Number(period.end.slice(8))} 日，已记录支出`
+    : "本月已记录支出";
   const lines: string[] = [];
 
   if (report.topCategory) {
@@ -54,12 +72,12 @@ export function monthlyStory(
     );
   }
 
-  if (previous.expense > 0 && report.expensePercent != null) {
-    if (report.expensePercent === 0) {
-      lines.push("🪙 和上个月相比，钱包基本保持同速巡航。");
+  if (expensePercent != null) {
+    if (expensePercent === 0) {
+      lines.push(`🪙 ${comparisonPrefix}与${period.comparisonLabel}持平。`);
     } else {
       lines.push(
-        `🪙 本月支出比上月${report.expensePercent > 0 ? "多" : "少"} ${Math.abs(report.expensePercent)}%。`,
+        `🪙 ${comparisonPrefix}比${period.comparisonLabel}${expensePercent > 0 ? "多" : "少"} ${Math.abs(expensePercent)}%。`,
       );
     }
   } else if (summary.selected.length >= 3) {
@@ -78,24 +96,26 @@ export type MemoryMilestone = {
   label: string;
   title: string;
   detail: string;
+  transactionId?: string;
 };
 
 export function memoryMilestones(
   rows: Transaction[],
   date = localDate(),
 ): MemoryMilestone[] {
-  if (!rows.length) {
+  const recordedRows = rows.filter((row) => row.date <= date);
+  if (!recordedRows.length) {
     return [
       {
         emoji: "🌱",
         label: "第一章",
-        title: "记忆馆还是空的",
-        detail: "第一笔账会成为以后所有考古工作的起点。",
+        title: "记忆馆等待第一笔",
+        detail: "截至今天的收支记录会保存在这里。",
       },
     ];
   }
 
-  const sorted = [...rows].sort(
+  const sorted = [...recordedRows].sort(
     (a, b) =>
       a.date.localeCompare(b.date) ||
       a.createdAt.localeCompare(b.createdAt),
@@ -106,11 +126,8 @@ export function memoryMilestones(
   milestones.push({
     emoji: "📚",
     label: "账本厚度",
-    title: `已经留下 ${rows.length} 笔记录`,
-    detail:
-      rows.length < 100
-        ? `距离第一百笔还差 ${100 - rows.length} 笔。`
-        : `从第一笔到现在，账本已经积累了 ${daysBetween(first.date, date)} 天的生活痕迹。`,
+    title: `已经留下 ${recordedRows.length} 笔记录`,
+    detail: `在 ${new Set(recordedRows.map((row) => row.date)).size} 个日期留下记录，第一笔是 ${first.date}。`,
   });
 
   milestones.push({
@@ -118,13 +135,14 @@ export function memoryMilestones(
     label: "第一笔",
     title: first.title,
     detail: `${first.date} · ${first.category}${first.subcategory ? ` / ${first.subcategory}` : ""} · ¥${Number(first.amount).toFixed(2)}`,
+    transactionId: first.id,
   });
 
   const counts = new Map<
     string,
     { title: string; count: number; total: number; emoji: string }
   >();
-  rows
+  recordedRows
     .filter((row) => row.type === "expense")
     .forEach((row) => {
       const key = titleKey(row.title);

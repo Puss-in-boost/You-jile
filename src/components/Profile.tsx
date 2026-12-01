@@ -29,6 +29,7 @@ import {
 } from "@/lib/transactions";
 import { friendlySupabaseError, getSupabase, hasSupabase } from "@/lib/supabase";
 import { exportLedgerBackup, parseLedgerBackup } from "@/lib/ledger-backup";
+import { transactionCSV } from "@/lib/ledger-csv";
 import { assertLedgerOperation, type LedgerOperationScope } from "@/lib/ledger-operation";
 import {
   prepareLedgerRestore,
@@ -266,27 +267,7 @@ export function Profile({
     let scope: LedgerOperationScope | undefined;
     try {
       scope = captureScope();
-      const header = ["日期", "类型", "金额", "一级分类", "细分类", "商品细分", "商家", "标题", "账户"];
-      const escape = (s: string) =>
-        `"${(/^[=+\-@\t\r]/.test(s) ? "'" : "") + s.replace(/"/g, '""')}"`;
-      const csv =
-        "\uFEFF" +
-        [
-          header,
-          ...rows.map((t) => [
-            t.date,
-            t.type === "expense" ? "支出" : "收入",
-            t.amount,
-            t.category,
-            t.subcategory || "",
-            t.detail || "",
-            t.merchant || "",
-            t.title,
-            t.account,
-          ]),
-        ]
-          .map((row) => row.map(escape).join(","))
-          .join("\r\n");
+      const csv = transactionCSV(rows);
       const url = URL.createObjectURL(
         new Blob([csv], { type: "text/csv;charset=utf-8;" }),
       );

@@ -5605,3 +5605,125 @@ button:not(.primary):not(.transaction-row):not(.discovery-card):not(
   .yj-filterbar .yj-month-filter { grid-column: 1 / -1; }
   .yj-filterbar .yj-month-filter button { flex: 1; }
 }
+/* Reports and ledger reading improvements */
+.yj-insights-tabs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.yj-home-summary-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.yj-home-summary-heading > a, .yj-trend-detail-links > a { display: inline-flex; align-items: center; gap: 4px; color: #62765a; font-size: 12px; }
+.yj-month-inline > a { color: inherit; text-decoration: underline; text-decoration-color: #d4d9ce; text-underline-offset: 4px; }
+.yj-today-ledger { display: flex; align-items: center; gap: 11px; margin: -5px 0 18px; padding: 13px 15px; border: 1px solid #e2e8dc; border-radius: 17px; background: #f1f5ed; color: #3c4935; }
+.yj-today-ledger-icon { font-size: 24px; }
+.yj-today-ledger > div { flex: 1; min-width: 0; }
+.yj-today-ledger strong { display: block; font-size: 14px; }
+.yj-today-ledger small { display: block; margin-top: 5px; color: #6f7d65; font-size: 12px; }
+.yj-bill-header { gap: 20px; }
+.yj-bill-header > div:first-child { flex: 0 0 auto; }
+.yj-bill-header .yj-page-actions { flex: 1; min-width: 0; justify-content: flex-end; flex-wrap: wrap; }
+.yj-bill-header .yj-page-actions > button { white-space: nowrap; font-size: 13px; }
+.yj-bill-header .yj-page-actions svg { flex-shrink: 0; }
+.yj-range-chip { padding: 7px; color: #62765a; font-size: 12px; }
+.yj-bill-date-range { align-self: center; color: #66755c; font-size: 12px; overflow-wrap: anywhere; }
+.yj-filter-totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 12px; padding: 16px; border: 1px solid #e6e7df; border-radius: 17px; background: #f6f7f2; }
+.yj-filter-totals > div { min-width: 0; }
+.yj-filter-totals span { display: block; font-size: 12px; color: #7a8172; }
+.yj-filter-totals strong { display: block; margin-top: 7px; font-size: clamp(13px, 3.7vw, 19px); color: #30352b; overflow-wrap: anywhere; }
+.yj-bill-day + .yj-bill-day { margin-top: 23px; }
+.yj-bill-day > header { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 2px 9px; }
+.yj-bill-day > header > div { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; }
+.yj-bill-day > header strong { font-size: 13px; color: #4c5743; }
+.yj-bill-day > header time, .yj-bill-day > header > span { color: #8b9084; font-size: 11px; }
+.yj-bill-day .yj-row { min-width: 0; }
+.yj-bill-day .yj-row-main { min-width: 0; }
+.yj-report-controls { display: grid; gap: 15px; }
+.yj-report-controls .yj-card-title { margin-bottom: 0; }
+.yj-report-modes { display: flex; padding: 4px; gap: 4px; background: #f0f2eb; border-radius: 13px; }
+.yj-report-modes button { flex: 1; min-height: 42px; padding: 8px; border-radius: 10px; background: transparent; color: #7c8671; font-size: 13px; }
+.yj-report-modes button.active { background: #fff; color: #3d5032; box-shadow: 0 1px 6px #00000009; font-weight: 600; }
+.yj-report-period-field { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; color: #6f7865; font-size: 13px; }
+.yj-report-period-field input, .yj-report-period-field select, .yj-report-date-form input { min-height: 44px; max-width: 100%; padding: 10px 12px; border: 1px solid #dfe4d7; border-radius: 11px; background: #fff; color: #34462a; font: inherit; }
+.yj-report-date-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; gap: 10px; }
+.yj-report-date-form label { display: grid; gap: 7px; min-width: 0; font-size: 12px; color: #6f7865; }
+.yj-report-date-form input { width: 100%; min-width: 0; box-sizing: border-box; }
+.yj-report-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 3px 2px; }
+.yj-report-heading h2 { font-size: 18px; color: #37422f; }
+.yj-report-heading p { margin-top: 6px; color: #7e8576; font-size: 12px; }
+.yj-report-stat-grid > a { display: block; text-decoration: none; transition: border-color .16s; }
+.yj-report-stat-grid > a:hover { border-color: #a3b595; }
+.yj-report-stat-grid .yj-stat > span { display: flex; align-items: center; gap: 5px; }
+.yj-report-stat-grid .yj-stat > small { display: block; margin-top: 9px; color: #89917f; font-size: 11px; }
+.yj-report-footprint { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 13px; padding: 17px 19px; border: 1px solid #e4e8d9; border-radius: 18px; background: #f3f5e9; }
+.yj-report-footprint span { display: block; color: #8a8d64; font-size: 11px; }
+.yj-report-footprint strong { display: block; margin-top: 7px; font-size: 17px; color: #5b6347; }
+.yj-report-footprint p { margin-top: 7px; font-size: 12px; color: #7e846c; line-height: 1.65; }
+.yj-report-footprint > a { display: inline-flex; align-items: center; gap: 4px; min-height: 38px; font-size: 12px; color: #697851; }
+.yj-report-chart-legend { display: flex; align-items: center; gap: 16px; margin: 15px 0 4px; font-size: 12px; color: #78806e; }
+.yj-report-chart-legend span { display: flex; align-items: center; gap: 5px; }
+.yj-report-chart-legend i { width: 10px; height: 10px; border-radius: 3px; background: #5d7550; }
+.yj-report-chart-legend span:nth-child(2) i { background: #bccbb0; }
+.yj-report-chart-legend small { margin-left: auto; font-size: 11px; }
+.yj-report-chart-scroll { max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; padding: 6px 0; }
+.yj-report-chart-scroll svg { display: block; width: 100%; height: 180px; }
+.yj-report-chart-expense { fill: #5d7550; }
+.yj-report-chart-income { fill: #bccbb0; }
+.yj-report-chart-label { fill: #7d8572; font-size: 10px; font-family: inherit; }
+.yj-report-chart-axis { stroke: #cfd5c6; }
+.yj-report-chart-grid { stroke: #e7eadf; stroke-dasharray: 3 5; }
+.yj-report-chart-scroll a:hover > rect:first-of-type, .yj-report-chart-scroll a:focus > rect:first-of-type { fill: #657c4f14; outline: none; }
+.yj-report-chart-scroll a:focus-visible { outline: 2px solid #647e51; }
+.yj-report-comparison { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 15px; padding-top: 16px; border-top: 1px solid #eceee5; }
+.yj-report-comparison span, .yj-report-comparison strong, .yj-report-comparison small { display: block; }
+.yj-report-comparison span { color: #7e8672; font-size: 12px; }
+.yj-report-comparison strong { margin-top: 7px; font-size: 19px; color: #46593a; }
+.yj-report-comparison small { margin-top: 7px; color: #929987; font-size: 11px; line-height: 1.6; }
+.yj-report-breakdown { display: grid; margin-top: 9px; }
+.yj-report-group { display: flex; align-items: center; gap: 11px; min-height: 70px; padding: 12px 0; border-bottom: 1px solid #eef0e8; }
+.yj-report-group:last-child { border-bottom: 0; }
+.yj-report-group-icon { flex: 0 0 auto; font-size: 23px; }
+.yj-report-group > div { min-width: 0; flex: 1; }
+.yj-report-group strong { font-size: 14px; color: #3e4936; }
+.yj-report-group small { display: block; margin-top: 4px; font-size: 11px; color: #8b9380; }
+.yj-report-group > b { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; color: #4c5b40; font-size: 14px; }
+.yj-report-group-track { width: 100%; height: 4px; margin-top: 8px; border-radius: 5px; background: #eef0e8; }
+.yj-report-group-track i { display: block; height: 100%; border-radius: inherit; background: #9caf88; }
+.yj-report-accounts { margin-top: 10px; }
+.yj-report-accounts > a { display: flex; align-items: center; gap: 10px; min-height: 70px; border-bottom: 1px solid #eef0e8; }
+.yj-report-accounts > a:last-child { border-bottom: 0; }
+.yj-report-accounts > a > div:first-child { min-width: 70px; flex: 1; }
+.yj-report-accounts strong, .yj-report-accounts small { display: block; }
+.yj-report-accounts strong { color: #47573b; font-size: 14px; overflow-wrap: anywhere; }
+.yj-report-accounts small { margin-top: 5px; color: #8e9783; font-size: 11px; }
+.yj-report-accounts > a > div:nth-child(2) { display: grid; gap: 6px; color: #69765d; font-size: 12px; text-align: right; }
+.yj-report-accounts svg { color: #849676; flex: 0 0 auto; }
+.yj-report-transaction { width: 100%; background: transparent; text-align: left; }
+.yj-report-transaction .yj-row-copy { flex: 1; min-width: 0; }
+.yj-report-transaction .yj-row-tail { flex: 0 0 auto; }
+.yj-report-scope { padding: 0 4px; color: #8a9380; font-size: 12px; line-height: 1.85; }
+.yj-report-fact-link { color: inherit; text-decoration: underline; text-decoration-color: #cbd5c2; text-underline-offset: 3px; }
+.yj-report-fact-link svg { display: inline; vertical-align: middle; }
+.yj-trend-detail-links { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.yj-memory-details { margin-top: 14px; }
+.yj-memory-details-summary { display: flex; align-items: center; gap: 9px; min-height: 46px; padding: 10px 13px; border: 1px solid #e1e6d7; border-radius: 13px; color: #667b54; cursor: pointer; list-style: none; font-size: 13px; }
+.yj-memory-details-summary::-webkit-details-marker { display: none; }
+.yj-memory-details-summary small { flex: 1; font-size: 11px; color: #9aa48b; }
+.yj-memory-details-summary svg { transition: transform .15s; }
+.yj-memory-details[open] > summary svg { transform: rotate(90deg); }
+.yj-memory-milestone-action { display: flex; align-items: center; justify-content: space-between; gap: 7px; min-height: 38px; width: 100%; padding: 0; background: transparent; text-align: left; color: inherit; }
+.yj-memory-milestone-action svg { flex: 0 0 auto; }
+@media (max-width: 640px) {
+  .yj-bill-header { flex-direction: column; align-items: stretch; gap: 17px; margin-bottom: 24px; }
+  .yj-bill-header .yj-page-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%; }
+  .yj-bill-header .yj-page-actions > button { min-width: 0; min-height: 44px; padding: 10px 12px; }
+  .yj-report-date-form { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .yj-report-date-form > button { grid-column: 1 / -1; }
+  .yj-report-heading .yj-secondary-action { min-height: 40px; padding: 0 12px; font-size: 12px; }
+  .yj-report-stat-grid .yj-stat { padding: 14px 10px; }
+  .yj-report-stat-grid .yj-stat strong { font-size: 17px; }
+  .yj-bill-day > header { align-items: flex-start; }
+  .yj-bill-day > header > span { max-width: 52%; text-align: right; line-height: 1.6; }
+  .yj-insights-tabs button { gap: 4px; padding: 8px 3px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .yj-report-stat-grid > a, .yj-memory-details-summary svg { transition: none; }
+}
+
+.yj-financial-report { display: grid; gap: 18px; min-width: 0; }
+.yj-financial-report > .yj-card { min-width: 0; margin-top: 0; }

@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
+import { ledgerHref } from "@/lib/ledger-view";
 import {
   AlertTriangle,
   CalendarDays,
@@ -8,6 +10,7 @@ import {
   ChevronRight,
   Plus,
   Repeat2,
+  ReceiptText,
   Store,
   TrendingUp,
   WalletCards,
@@ -26,7 +29,7 @@ import {
 import { cents, localDate, money } from "@/lib/dates";
 import type { Transaction } from "@/types";
 
-export type InsightsTab = "overview" | "trends" | "habits";
+export type InsightsTab = "overview" | "trends" | "habits" | "reports";
 
 function monthLabel(month: string) {
   const [, value] = month.split("-");
@@ -65,6 +68,7 @@ function walletQuip({
   anomalies,
   merchants,
   monthPercent,
+  comparisonLabel,
 }: {
   expense: number;
   report: MonthlyReport;
@@ -72,8 +76,9 @@ function walletQuip({
   anomalies: SpendingAnomaly[];
   merchants: MerchantStat[];
   monthPercent: number | null;
+  comparisonLabel: string;
 }) {
-  if (!expense) return "这个月的钱包安静得像没连上 Wi‑Fi。再记几笔，我再开麦。";
+  if (!expense) return "本月暂未记录支出，收支报表里可以查看已留下的每一笔。";
   if (anomalies.length) {
     const top = anomalies[0];
     return `“${top.title}”这笔账从队伍里探出了脑袋：大约是你平时同类消费的 ${top.ratio.toFixed(1)} 倍。`;
@@ -82,34 +87,37 @@ function walletQuip({
     return `${merchants[0].title} 本月和你碰面 ${merchants[0].count} 次，熟客进度条正在悄悄前进。`;
   }
   if (recurringTotal > expense * 0.3) {
-    const recurringShare = Math.min(
-      100,
-      Math.round((recurringTotal / expense) * 100),
-    );
-    return `这个月还没开始自由发挥，固定支出已经先切走了约 ${recurringShare}% 的蛋糕。`;
+    return `近几个月发现了疑似固定支出，估算每月 ¥${money(recurringTotal)}。点开习惯，可以核对这些老熟人。`;
   }
   if (monthPercent != null && monthPercent <= -15) {
-    return `这个月钱包踩了点刹车，比上月少花 ${Math.abs(monthPercent)}%。刹得不算急，但确实看得见。`;
+    return `已记录支出比${comparisonLabel}少 ${Math.abs(monthPercent)}%。打开收支报表，可以看看具体变化。`;
   }
   if (monthPercent != null && monthPercent >= 20) {
-    return `这个月消费油门比上月深了 ${monthPercent}%。先别慌，看看“趋势”里是谁踩的。`;
+    return `已记录支出比${comparisonLabel}多 ${monthPercent}%。点开趋势，可以找到变化较大的分类。`;
   }
   if (report.topCategory && report.topCategory.share >= 35) {
     return `${report.topCategory.name} 本月戏份很足，一个分类就承包了 ${report.topCategory.share}% 的支出。`;
   }
-  return "这个月账本没有上演大起大落，属于钱包界的平稳航行。";
+  return "每一笔都给生活留了个坐标。点开分类，看看这些坐标连成了什么故事。";
+}
+
+function comparisonPeriodLabel(label: string) {
+  return label === "上月同期" ? "截至今天与上月同期的已记录金额比较" : "与上月整月的已记录金额比较";
 }
 
 export function OverviewTab({
   stats,
+  month,
   report,
   monthPercent,
+  comparisonLabel,
   recurring,
   merchants,
   anomalies,
   onOpenCategory,
   onChangeTab,
 }: {
+  month: string;
   stats: {
     expense: number;
     income: number;
@@ -118,6 +126,7 @@ export function OverviewTab({
   };
   report: MonthlyReport;
   monthPercent: number | null;
+  comparisonLabel: string;
   recurring: RecurringExpense[];
   merchants: MerchantStat[];
   anomalies: SpendingAnomaly[];
@@ -137,6 +146,7 @@ export function OverviewTab({
     anomalies,
     merchants,
     monthPercent,
+    comparisonLabel,
   });
   const biggestMove =
     !report.topIncrease
@@ -149,21 +159,10 @@ export function OverviewTab({
 
   return (
     <div className="yj-insight-tab-panel" role="tabpanel">
-      <div className="yj-overview-stat-grid">
-        <div className="yj-card yj-stat">
-          <span>支出</span>
-          <strong>¥{money(stats.expense)}</strong>
-        </div>
-        <div className="yj-card yj-stat">
-          <span>已记录收入</span>
-          <strong>¥{money(stats.income)}</strong>
-        </div>
-        <div className="yj-card yj-stat">
-          <span>结余</span>
-          <strong className={stats.balance < 0 ? "negative" : "positive"}>
-            {stats.balance < 0 ? "−" : ""}¥{money(Math.abs(stats.balance))}
-          </strong>
-        </div>
+      <div className="yj-overview-stat-grid yj-report-stat-grid">
+        <Link href={ledgerHref({ month, type: "expense" })} className="yj-card yj-stat"><span>已记录支出</span><strong>¥{money(stats.expense)}</strong><small>点击查看明细</small></Link>
+        <Link href={ledgerHref({ month, type: "income" })} className="yj-card yj-stat"><span>已记录收入</span><strong>¥{money(stats.income)}</strong><small>点击查看明细</small></Link>
+        <Link href={ledgerHref({ month })} className="yj-card yj-stat"><span>期间结余</span><strong className={stats.balance < 0 ? "negative" : "positive"}>{stats.balance < 0 ? "−" : ""}¥{money(Math.abs(stats.balance))}</strong><small>查看全部收支</small></Link>
       </div>
 
       <section className="yj-wallet-voice">
@@ -175,8 +174,9 @@ export function OverviewTab({
         <div className="yj-card-title">
           <div>
             <strong>这个月发生了什么</strong>
-            <small>总览只放结论，证据留给后面的趋势和习惯</small>
+            <small>{comparisonPeriodLabel(comparisonLabel)}</small>
           </div>
+          <button type="button" className="yj-text-link" onClick={() => onChangeTab("reports")}>收支报表 <ChevronRight size={14} /></button>
         </div>
         <div className="yj-report-pulse">
           <span>环比节奏</span>
@@ -202,17 +202,14 @@ export function OverviewTab({
               ? "再多一个月，就能开始比较节奏。"
               : report.expenseChange === 0
                 ? "和上月几乎同速巡航。"
-                : `比上月${report.expenseChange > 0 ? "多" : "少"} ¥${money(Math.abs(report.expenseChange))}`}
+                : `比${comparisonLabel}${report.expenseChange > 0 ? "多" : "少"} ¥${money(Math.abs(report.expenseChange))}`}
           </small>
         </div>
         <div className="yj-report-list">
           {report.topCategory && (
             <div>
               <span>{report.topCategory.emoji}</span>
-              <p>
-                <strong>{report.topCategory.name}</strong> 是最大支出，
-                ¥{money(report.topCategory.total)}，占 {report.topCategory.share}%。
-              </p>
+              <p><Link className="yj-report-fact-link" href={ledgerHref({ month, type: "expense", category: report.topCategory.name })}><strong>{report.topCategory.name}</strong> 是最大支出，¥{money(report.topCategory.total)}，占 {report.topCategory.share}%。<ChevronRight size={13} /></Link></p>
             </div>
           )}
           {biggestMove && (
@@ -227,10 +224,7 @@ export function OverviewTab({
           {report.highestDay && (
             <div>
               <span>📅</span>
-              <p>
-                <strong>{report.highestDay.date.slice(5).replace("-", "月")}日</strong>
-                是消费最高的一天，支出 ¥{money(report.highestDay.total)}。
-              </p>
+              <p><Link className="yj-report-fact-link" href={ledgerHref({ start: report.highestDay.date, end: report.highestDay.date, type: "expense" })}><strong>{report.highestDay.date.slice(5).replace("-", "月")}日</strong>是记录支出最高的一天，¥{money(report.highestDay.total)}。<ChevronRight size={13} /></Link></p>
             </div>
           )}
         </div>
@@ -405,6 +399,7 @@ export function TrendsTab({
                 </div>
               </div>
             )}
+            {selectedTrend && <div className="yj-trend-detail-links"><Link href={ledgerHref({ month: selectedTrend.month, type: "expense" })}>查看支出明细 <ChevronRight size={14} /></Link><Link href={ledgerHref({ month: selectedTrend.month, type: "income" })}>查看收入明细 <ChevronRight size={14} /></Link></div>}
             <div className="yj-trend-summary">
               <span>6个月月均支出</span>
               <strong>
@@ -430,7 +425,7 @@ export function TrendsTab({
         <div className="yj-card-title">
           <div>
             <strong>月度变化</strong>
-            <small>先看总量，再追问是谁推动了变化</small>
+            <small>按每月已记录金额比较，当前月尚未结束时可在报表查看同期</small>
           </div>
         </div>
         <div className="yj-compare-grid">
@@ -842,6 +837,7 @@ export function InsightsTabs({
     { id: "overview", label: "总览", icon: WalletCards },
     { id: "trends", label: "趋势", icon: TrendingUp },
     { id: "habits", label: "习惯", icon: CalendarDays },
+    { id: "reports", label: "报表", icon: ReceiptText },
   ];
 
   return (

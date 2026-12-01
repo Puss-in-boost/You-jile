@@ -5,6 +5,7 @@ import * as categories from "../src/lib/categories";
 import * as backups from "../src/lib/ledger-backup";
 import * as restores from "../src/lib/ledger-restore";
 import * as operations from "../src/lib/ledger-operation";
+import * as csv from "../src/lib/ledger-csv";
 import type { User } from "../src/types";
 
 type ElementNode = { type: unknown; props: Record<string, unknown>; key?: unknown };
@@ -92,6 +93,7 @@ function createHarness(cloud = true) {
     "@/lib/ledger-backup": backups,
     "@/lib/ledger-restore": restores,
     "@/lib/ledger-operation": operations,
+    "@/lib/ledger-csv": csv,
     "@/lib/supabase": {
       hasSupabase: cloud,
       getSupabase: () => cloud ? client : null,
