@@ -4,6 +4,10 @@ import type { Transaction } from "@/types";
 
 // Channels are independent of purchase categories. A merchant alone is only a fallback.
 export const merchantAliases: Record<string, string[]> = {
+  麦当劳: ["麦当劳", "mcdonalds", "麦记"], 肯德基: ["肯德基", "kfc", "k记"],
+  汉堡王: ["汉堡王"], 必胜客: ["必胜客"], 海底捞: ["海底捞"],
+  瑞幸: ["瑞幸", "luckin"], 星巴克: ["星巴克", "starbucks", "星爸爸"],
+  喜茶: ["喜茶", "heytea"], 奈雪: ["奈雪", "nayuki"],
   盒马: ["盒马", "hema"], 叮咚买菜: ["叮咚买菜", "dingdong"],
   山姆: ["山姆", "samsclub", "sam'sclub"], 永辉: ["永辉"],
   沃尔玛: ["沃尔玛"], 大润发: ["大润发"], 华润万家: ["华润万家"],

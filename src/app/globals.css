@@ -5727,3 +5727,101 @@ button:not(.primary):not(.transaction-row):not(.discovery-card):not(
 
 .yj-financial-report { display: grid; gap: 18px; min-width: 0; }
 .yj-financial-report > .yj-card { min-width: 0; margin-top: 0; }
+/* Mobile layout refinement for the active .yj-* application. */
+@media (max-width: 640px) {
+  .yj-shell {
+    padding: 20px 15px 42px;
+  }
+
+  .yj-topbar {
+    margin-bottom: 20px;
+  }
+
+  .yj-quick-card {
+    padding: 16px;
+  }
+
+  .yj-quick-tools button:disabled {
+    display: none;
+  }
+
+  .yj-quick-tools button:last-child {
+    grid-column: 1 / -1;
+    min-height: 44px;
+  }
+
+  .yj-section {
+    margin-top: 20px;
+  }
+
+  .category-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .category-grid > button {
+    min-height: 64px;
+    padding: 8px 4px;
+    font-size: 10px;
+  }
+
+  .yj-filterbar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .yj-filterbar > input[type="month"],
+  .yj-filterbar .yj-search {
+    grid-column: 1 / -1;
+  }
+
+  .yj-filterbar > input[type="month"] {
+    order: 0;
+  }
+
+  .yj-filterbar .yj-search {
+    order: 1;
+  }
+
+  .yj-filterbar > select {
+    min-width: 0;
+    min-height: 44px;
+    padding-inline: 9px;
+    order: 2;
+  }
+
+  .yj-filterbar > select:nth-of-type(3) {
+    grid-column: 1 / -1;
+  }
+
+  .yj-bottom-nav {
+    bottom: calc(10px + env(safe-area-inset-bottom));
+    width: min(calc(100% - 24px), 520px);
+    padding: 6px 7px;
+  }
+
+  .yj-bottom-nav a {
+    min-height: 44px;
+  }
+
+  .yj-bottom-add {
+    width: 48px;
+    height: 48px;
+  }
+
+  .yj-undo {
+    bottom: calc(82px + env(safe-area-inset-bottom));
+  }
+}
+
+@media (max-width: 350px) {
+  .yj-filterbar {
+    grid-template-columns: 1fr;
+  }
+
+  .yj-filterbar > input[type="month"],
+  .yj-filterbar .yj-search,
+  .yj-filterbar > select,
+  .yj-filterbar > select:nth-of-type(3) {
+    grid-column: 1;
+  }
+}
