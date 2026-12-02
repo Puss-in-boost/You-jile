@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   BarChart3,
   Camera,
   Check,
   FileUp,
+  Download,
+  ChevronRight,
   History,
   CircleUserRound,
   Home,
@@ -32,8 +34,20 @@ import { cents, dateLabel, localDate, money } from "@/lib/dates";
 import { accounts, categories } from "@/lib/categories";
 import { compareToPreviousMonth, dailyExpenseSeries, discover, summarize } from "@/lib/stats";
 import type { ParsedDraft, Transaction } from "@/types";
+import { dailyLedger } from "@/lib/stats";
+import { ledgerHref, ledgerTotals, parseLedgerFilters, selectLedgerRows, type LedgerFilters } from "@/lib/ledger-view";
+import { downloadTransactionCSV } from "@/lib/ledger-export";
+import { assertLedgerOperation } from "@/lib/ledger-operation";
 
 export type View = "home" | "bills" | "insights" | "me";
+
+type ScopedModal = {
+  kind: "entry" | "backfill" | "import";
+  userId: string;
+  sessionEpoch: number;
+  isCurrent: () => boolean;
+  editing?: Transaction;
+};
 
 const nav = [
   { view: "home" as const, href: "/", label: "首页", Icon: Home },
@@ -122,25 +136,40 @@ function EmptyState({ text }: { text: string }) {
 export function LedgerApp({ view = "home" }: { view?: View }) {
   const ledger = useLedger();
   const pwa = usePWA();
-  const [month, setMonth] = useState(localDate().slice(0, 7));
-  const [editing, setEditing] = useState<Transaction | undefined>();
-  const [editorOpen, setEditorOpen] = useState(false);
-  const [backfillOpen, setBackfillOpen] = useState(false);
-  const [importOpen, setImportOpen] = useState(false);
+  const [filters, setFilters] = useState(() => parseLedgerFilters(new URLSearchParams()));
+  const { month, search, type, category: categoryFilter, account: accountFilter } = filters;
+  const allMonths = filters.scope === "all";
+
+  useEffect(() => {
+    if (view !== "bills") return;
+    const readLocation = () => setFilters(parseLedgerFilters(new URLSearchParams(window.location.search)));
+    const timer = window.setTimeout(readLocation, 0);
+    window.addEventListener("popstate", readLocation);
+    return () => { window.clearTimeout(timer); window.removeEventListener("popstate", readLocation); };
+  }, [view]);
+
+  const changeFilters = (patch: Partial<LedgerFilters>, replace = false) => {
+    const next = { ...filters, ...patch };
+    setFilters(next);
+    if (view === "bills") window.history[replace ? "replaceState" : "pushState"](null, "", ledgerHref(next));
+  };
+  const setMonth = (next: string) => changeFilters({ scope: "month", month: next, start: "", end: "" });
+  const [modal, setModal] = useState<ScopedModal | null>(null);
+  const activeModal = modal && modal.userId === ledger.user?.id &&
+    modal.sessionEpoch === ledger.sessionEpoch && modal.isCurrent() ? modal : null;
+  useEffect(() => {
+    if (!modal || activeModal) return;
+    const timer = window.setTimeout(() => setModal((current) => current === modal ? null : current), 0);
+    return () => window.clearTimeout(timer);
+  }, [modal, activeModal]);
   const [installOpen, setInstallOpen] = useState(false);
   const [quickText, setQuickText] = useState("");
   const [quickError, setQuickError] = useState("");
-  const [search, setSearch] = useState("");
-  const [type, setType] = useState("all");
-  const [categoryFilter, setCategoryFilter] = useState("all");
-  const [accountFilter, setAccountFilter] = useState("all");
-  const [allMonths, setAllMonths] = useState(false);
   const quickRef = useRef<HTMLInputElement>(null);
 
   const stats = summarize(ledger.rows, month);
   const discoveries = discover(ledger.rows, month);
-  const currentMonthRows = stats.selected;
-  const recent = ledger.rows.slice(0, 5);
+  const recent = selectLedgerRows(ledger.rows, { ...filters, scope: "all", type: "all", category: "all", account: "all", search: "" }).slice(0, 5);
   const top = stats.groups[0];
   const topSubgroups = top ? stats.subgroups.filter((group) => group.category === top.name) : [];
   const monthCompare = compareToPreviousMonth(ledger.rows, month);
@@ -162,25 +191,40 @@ export function LedgerApp({ view = "home" }: { view?: View }) {
     }
   }
 
-  const visibleBillRows = allMonths ? ledger.rows : currentMonthRows;
-  const filteredRows = visibleBillRows.filter(
-    (row) =>
-      (type === "all" || row.type === type) &&
-      (categoryFilter === "all" || row.category === categoryFilter) &&
-      (accountFilter === "all" || row.account === accountFilter) &&
-      `${row.title} ${row.category} ${row.subcategory} ${row.detail ?? ""} ${row.merchant ?? ""} ${row.account} ${row.amount}`
-        .toLowerCase()
-        .includes(search.toLowerCase()),
-  );
+  const visibleBillRows = selectLedgerRows(ledger.rows, { ...filters, type: "all", category: "all", account: "all", search: "" });
+  const filteredRows = selectLedgerRows(ledger.rows, filters);
+  const filteredTotals = ledgerTotals(filteredRows);
+  const periodLabel = allMonths ? "全部历史" : filters.scope === "range" ? `${filters.start} 至 ${filters.end}` : `${Number(month.slice(0, 4))} 年 ${monthLabel(month)}`;
+  const today = localDate();
+  const todayLedger = dailyLedger(ledger.rows, today);
+  const billDays = new Map<string, Transaction[]>();
+  for (const row of filteredRows) {
+    const dayRows = billDays.get(row.date) ?? [];
+    dayRows.push(row);
+    billDays.set(row.date, dayRows);
+  }
+  const availableAccounts = [...new Set([...accounts, ...ledger.rows.map((row) => row.account?.trim() || "未指定")])];
+  const exportRows = () => {
+    try {
+      if (ledger.loading || ledger.error) throw new Error("请等账本读取完整后再导出");
+      assertLedgerOperation(ledger.createOperationScope());
+      downloadTransactionCSV(filteredRows, `又寄了-筛选账单-${filters.scope === "range" ? `${filters.start}-${filters.end}` : allMonths ? "全部历史" : month}.csv`);
+      ledger.setToast(`已导出当前筛选的 ${filteredRows.length} 笔账单`);
+    } catch (cause) { ledger.setToast(cause instanceof Error ? cause.message : "导出失败"); }
+  };
 
-  const openAdd = () => {
-    setEditing(undefined);
-    setEditorOpen(true);
+  const openModal = (kind: ScopedModal["kind"], row?: Transaction) => {
+    try {
+      const scope = ledger.createOperationScope();
+      assertLedgerOperation(scope, row?.userId);
+      setModal({ ...scope, kind, editing: row, sessionEpoch: ledger.sessionEpoch });
+    } catch (cause) {
+      ledger.setToast(cause instanceof Error ? cause.message : "请先确认当前登录状态");
+    }
   };
-  const openEdit = (row: Transaction) => {
-    setEditing(row);
-    setEditorOpen(true);
-  };
+  const openAdd = () => openModal("entry");
+  const openEdit = (row: Transaction) => openModal("entry", row);
+  const closeModal = () => setModal((current) => current === activeModal ? null : current);
   const focusQuick = () => {
     if (view === "home") {
       quickRef.current?.focus();
@@ -233,16 +277,20 @@ export function LedgerApp({ view = "home" }: { view?: View }) {
             </header>
 
             <section className="yj-month-total">
-              <div className="yj-section-label">{monthLabel(month)}支出</div>
-              <div className="yj-total-line">
+              <div className="yj-home-summary-heading"><div className="yj-section-label">{monthLabel(month)}已记录支出</div><Link href={`/insights?tab=reports&month=${month}`}>收支报表 <ChevronRight size={14} /></Link></div>
+              <Link href={ledgerHref({ month, type: "expense" })} className="yj-total-line" aria-label="查看本月支出账单">
                 <strong>¥ {money(stats.expense)}</strong>
-                <span>实时计算</span>
-              </div>
+                <span>查看明细</span>
+              </Link>
               <div className="yj-month-inline">
-                <span>本月收入 ¥{money(stats.income)}</span>
-                <span>本月结余 ¥{money(stats.balance)}</span>
+                <Link href={ledgerHref({ month, type: "income" })}>本月收入 ¥{money(stats.income)}</Link>
+                <Link href={ledgerHref({ month })}>本月结余 ¥{money(stats.balance)}</Link>
               </div>
             </section>
+
+            <Link className="yj-today-ledger" href={ledgerHref({ start: today, end: today })}>
+              <span className="yj-today-ledger-icon">📒</span><div><strong>{ledger.loading ? "正在读取今天的记录…" : todayLedger.rows.length ? `今天已记录 ${todayLedger.rows.length} 笔` : "今天还没有记录"}</strong><small>{todayLedger.rows.length ? `支出 ¥${money(todayLedger.expense)} · 收入 ¥${money(todayLedger.income)}` : "随手记一笔，或补上想起来的账"}</small></div><ChevronRight size={17} />
+            </Link>
 
             <section className="yj-card yj-quick-card">
               <div className="yj-card-title">
@@ -289,7 +337,7 @@ export function LedgerApp({ view = "home" }: { view?: View }) {
                   <button type="button" disabled title="语音记账尚未上线">
                     <Mic size={15} /> 说一笔 <em>即将上线</em>
                   </button>
-                  <button type="button" onClick={() => setImportOpen(true)}>
+                  <button type="button" onClick={() => openModal("import")}>
                     <Camera size={15} /> 截图 / CSV 导入
                   </button>
                   <button type="button" onClick={openAdd}>
@@ -333,21 +381,20 @@ export function LedgerApp({ view = "home" }: { view?: View }) {
 
         {view === "bills" && (
           <>
-            <header className="yj-page-header">
+            <header className="yj-page-header yj-bill-header">
               <div>
                 <span>账单</span>
                 <h1>全部记录</h1>
-                <p>
-                  {allMonths
-                    ? `${visibleBillRows.length} 笔全部历史 · 支出 ¥${money(visibleBillRows.filter((row) => row.type === "expense").reduce((sum, row) => sum + cents(row.amount), 0))} · 收入 ¥${money(visibleBillRows.filter((row) => row.type === "income").reduce((sum, row) => sum + cents(row.amount), 0))}`
-                    : `${visibleBillRows.length} 笔本月账单 · 支出 ¥${money(stats.expense)} · 收入 ¥${money(stats.income)}`}
-                </p>
+                <p>{periodLabel} · 共 {visibleBillRows.length} 笔账单</p>
               </div>
               <div className="yj-page-actions">
-                <button className="yj-secondary-action" onClick={() => setImportOpen(true)}>
+                <button type="button" className="yj-secondary-action" onClick={exportRows} disabled={ledger.loading || !!ledger.error || !filteredRows.length}>
+                  <Download size={16} /> 导出筛选
+                </button>
+                <button className="yj-secondary-action" onClick={() => openModal("import")}>
                   <FileUp size={16} /> 导入账单
                 </button>
-                <button className="yj-secondary-action" onClick={() => setBackfillOpen(true)}>
+                <button className="yj-secondary-action" onClick={() => openModal("backfill")}>
                   <History size={16} /> 补旧账
                 </button>
                 <button className="yj-primary" onClick={openAdd}>
@@ -357,47 +404,46 @@ export function LedgerApp({ view = "home" }: { view?: View }) {
             </header>
             <div className="yj-filterbar">
               <div className="yj-month-filter">
-                <button className={!allMonths ? "selected" : ""} onClick={() => setAllMonths(false)}>本月</button>
-                <button className={allMonths ? "selected" : ""} onClick={() => setAllMonths(true)}>全部月份</button>
+                <button className={filters.scope === "month" ? "selected" : ""} onClick={() => changeFilters({ scope: "month", start: "", end: "" })}>按月份</button>
+                <button className={allMonths ? "selected" : ""} onClick={() => changeFilters({ scope: "all", start: "", end: "" })}>全部月份</button>
+                {filters.scope === "range" && <span className="yj-range-chip">日期范围</span>}
               </div>
-              {!allMonths && <input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} />}
+              {filters.scope === "month" && <input type="month" aria-label="账单月份" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} />}
+              {filters.scope === "range" && <span className="yj-bill-date-range">{filters.start} — {filters.end}</span>}
               <label className="yj-search">
                 <Search size={15} />
-                <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="搜索标题、分类、账户" />
+                <input value={search} onChange={(e) => changeFilters({ search: e.target.value }, true)} placeholder="搜索标题、分类、账户" />
               </label>
-              <select aria-label="账单类型" value={type} onChange={(e) => setType(e.target.value)}>
+              <select aria-label="账单类型" value={type} onChange={(e) => changeFilters({ type: e.target.value as LedgerFilters["type"] })}>
                 <option value="all">全部类型</option>
                 <option value="expense">支出</option>
                 <option value="income">收入</option>
               </select>
-              <select aria-label="账单分类" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
+              <select aria-label="账单分类" value={categoryFilter} onChange={(e) => changeFilters({ category: e.target.value })}>
                 <option value="all">全部分类</option>
                 {categories.map((item) => <option key={item.name} value={item.name}>{item.emoji} {item.name}</option>)}
               </select>
-              <select aria-label="支付账户" value={accountFilter} onChange={(e) => setAccountFilter(e.target.value)}>
+              <select aria-label="支付账户" value={accountFilter} onChange={(e) => changeFilters({ account: e.target.value })}>
                 <option value="all">全部账户</option>
-                {accounts.map((item) => <option key={item} value={item}>{item}</option>)}
+                {availableAccounts.map((item) => <option key={item} value={item}>{item}</option>)}
               </select>
             </div>
             <div className="yj-filter-result">
-              <span>筛选出 {filteredRows.length} 笔{allMonths ? "历史记录" : monthLabel(month)}</span>
+              <span>{ledger.loading ? "正在读取账本…" : `筛选出 ${filteredRows.length} 笔 · ${filteredTotals.recordedDays} 天记录`}</span>
               {(search || type !== "all" || categoryFilter !== "all" || accountFilter !== "all") && (
-                <button onClick={() => { setSearch(""); setType("all"); setCategoryFilter("all"); setAccountFilter("all"); }}>清除筛选</button>
+                <button onClick={() => changeFilters({ search: "", type: "all", category: "all", account: "all" })}>清除条件</button>
               )}
             </div>
-            <div className="yj-list yj-list-page">
-              {filteredRows.length ? (
-                filteredRows.map((row) => (
-                  <LedgerRow
-                    key={row.id}
-                    row={row}
-                    onEdit={openEdit}
-                    onDelete={(item) => void ledger.remove(item)}
-                  />
-                ))
-              ) : (
-                <EmptyState text="没有找到符合条件的账单。" />
-              )}
+            <div className="yj-filter-totals" aria-label="当前筛选结果金额" aria-live="polite">
+              <div><span>筛选支出</span><strong>¥{money(filteredTotals.expense)}</strong></div>
+              <div><span>筛选收入</span><strong className="yj-income">¥{money(filteredTotals.income)}</strong></div>
+              <div><span>收支差额</span><strong>{filteredTotals.balance < 0 ? '−' : ''}¥{money(Math.abs(filteredTotals.balance))}</strong></div>
+            </div>
+            <div className="yj-list-page">
+              {filteredRows.length ? [...billDays].map(([date, dayRows]) => {
+                const totals = ledgerTotals(dayRows);
+                return <section className="yj-bill-day" key={date} aria-label={`${date}账单`}><header><div><strong>{dateLabel(date)}</strong><time dateTime={date}>{date}</time></div><span>支 ¥{money(totals.expense)} · 收 ¥{money(totals.income)}</span></header><div className="yj-list">{dayRows.map((row) => <LedgerRow key={row.id} row={row} onEdit={openEdit} onDelete={(item) => void ledger.remove(item)} />)}</div></section>;
+              }) : <EmptyState text={ledger.loading ? "正在打开你的小账本…" : "没有找到符合条件的账单。"} />}
             </div>
           </>
         )}
@@ -550,7 +596,15 @@ export function LedgerApp({ view = "home" }: { view?: View }) {
               <Icon size={24} />
             </button>
           ) : (
-            <Link key={label} href={href} className={active ? "active" : ""}>
+            <Link key={label} href={href} className={active ? "active" : ""} onClick={(event) => {
+              if (view !== "bills" || itemView !== "bills" || event.button !== 0 ||
+                event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+              event.preventDefault();
+              setFilters(parseLedgerFilters(new URLSearchParams()));
+              if (`${window.location.pathname}${window.location.search}${window.location.hash}` !== "/bills")
+                window.history.pushState(null, "", "/bills");
+              window.scrollTo({ top: 0, behavior: "auto" });
+            }}>
               <Icon size={19} />
               <span>{label}</span>
             </Link>
@@ -558,8 +612,9 @@ export function LedgerApp({ view = "home" }: { view?: View }) {
         })}
       </nav>
 
-      {backfillOpen && (
+      {activeModal?.kind === "backfill" && (
         <BackfillMode
+          key={`${activeModal.userId}:${activeModal.sessionEpoch}`}
           rows={ledger.rows}
           rules={ledger.rules}
           defaultAccount={ledger.user?.defaultAccount ?? "未指定"}
@@ -567,34 +622,32 @@ export function LedgerApp({ view = "home" }: { view?: View }) {
           offline={pwa.offline}
           onSave={ledger.save}
           onSaveMany={ledger.saveMany}
-          onEdit={(row) => {
-            setBackfillOpen(false);
-            openEdit(row);
-          }}
+          onEdit={openEdit}
           onDelete={(row) => void ledger.remove(row)}
-          onClose={() => setBackfillOpen(false)}
+          onClose={closeModal}
         />
       )}
 
-      {importOpen && ledger.user && (
+      {activeModal?.kind === "import" && (
         <ImportReview
-          key={`${ledger.user.id}:${ledger.sessionEpoch}`}
-          userId={ledger.user.id}
+          key={`${activeModal.userId}:${activeModal.sessionEpoch}`}
+          userId={activeModal.userId}
           rows={ledger.rows}
           rules={ledger.rules}
           busy={ledger.busy}
           offline={pwa.offline}
           onSaveMany={ledger.saveMany}
-          onClose={() => setImportOpen(false)}
+          onClose={closeModal}
         />
       )}
 
-      {editorOpen && (
+      {activeModal?.kind === "entry" && (
         <EntryModal
-          initial={editing}
+          key={`${activeModal.userId}:${activeModal.sessionEpoch}`}
+          initial={activeModal.editing}
           busy={ledger.busy || pwa.offline}
           defaultAccount={ledger.user?.defaultAccount ?? "未指定"}
-          onClose={() => setEditorOpen(false)}
+          onClose={closeModal}
           onSave={ledger.save}
           onDelete={ledger.remove}
         />
