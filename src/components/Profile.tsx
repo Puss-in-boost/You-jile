@@ -65,6 +65,7 @@ export function Profile({
 }) {
   const backupInput = useRef<HTMLInputElement>(null);
   const [keyword, setKeyword] = useState("");
+  const [rulesOpen, setRulesOpen] = useState(false);
   const [category, setCategory] = useState("餐饮");
   const [subcategory, setSubcategory] = useState("正餐");
   const [busy, setBusy] = useState(false);
@@ -120,6 +121,7 @@ export function Profile({
       await refresh();
       assertLedgerOperation(scope);
       setKeyword("");
+      setRulesOpen(true);
       notify("分类偏好已保存，下次记账会优先使用");
     } catch (e) {
       if (isCurrent(scope)) notify(e instanceof Error ? e.message : "保存失败");
@@ -516,33 +518,46 @@ export function Profile({
               <Plus size={16} /> 添加
             </button>
           </form>
-          <div className="rules-list">
-            {rules.length ? (
-              rules.map((r) => (
-                <div key={r.id}>
-                  <span>{r.keyword}</span>
-                  <span className="muted">→</span>
-                  <span>
-                    {getDisplayEmoji(r.category, r.subcategory)} {r.category}
-                    {r.subcategory ? ` / ${r.subcategory}` : ""}
-                  </span>
-                  <button
-                    className="icon-button"
-                    aria-label={`删除 ${r.keyword} 分类规则`}
-                    disabled={busy || restoreBusy}
-                    onClick={() => void deleteRule(r.id)}
-                  >
-                    <Trash2 size={15} />
-                  </button>
-                </div>
-              ))
-            ) : (
+          {rules.length ? (
+            <details
+              className="rules-disclosure"
+              open={rulesOpen}
+              onToggle={(event) => setRulesOpen(event.currentTarget.open)}
+            >
+              <summary>
+                <span>{rulesOpen ? "收起已学习规则" : "查看已学习规则"}</span>
+                <span className="rules-disclosure-count">{rules.length} 条</span>
+                <ChevronRight size={15} aria-hidden="true" />
+              </summary>
+              <div className="rules-list">
+                {rules.map((r) => (
+                  <div key={r.id}>
+                    <span>{r.keyword}</span>
+                    <span className="muted">→</span>
+                    <span>
+                      {getDisplayEmoji(r.category, r.subcategory)} {r.category}
+                      {r.subcategory ? ` / ${r.subcategory}` : ""}
+                    </span>
+                    <button
+                      className="icon-button"
+                      aria-label={`删除 ${r.keyword} 分类规则`}
+                      disabled={busy || restoreBusy}
+                      onClick={() => void deleteRule(r.id)}
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </details>
+          ) : (
+            <div className="rules-list">
               <div className="rules-empty">
                 <Sparkles size={20} />
                 <p>还没有个人规则。试试把一笔账单改成你习惯的分类。</p>
               </div>
-            )}
-          </div>
+            </div>
+          )}
           <div className="rule-repair">
             <div>
               <strong>旧分类没有跟着规则恢复？</strong>
