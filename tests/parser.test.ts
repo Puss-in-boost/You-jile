@@ -124,6 +124,43 @@ test("fuzzy matching stays conservative", () => {
   assert.equal(matchCategory("巴").category, "其他");
 });
 
+test("fuzzy matching handles context and common single-character typos", () => {
+  const cases: Array<[string, string, string]> = [
+    ["今儿一杯 luckn", "餐饮", "饮料"],
+    ["今天星巴", "餐饮", "饮料"],
+    ["星吧克一杯", "餐饮", "饮料"],
+    ["买个三明冶", "餐饮", "正餐"],
+    ["笔记本电恼", "购物", "数码家电"],
+  ];
+
+  for (const [input, category, subcategory] of cases) {
+    const result = matchCategory(input);
+    assert.equal(result.category, category, `${input} 一级分类`);
+    assert.equal(result.subcategory, subcategory, `${input} 细分类`);
+  }
+});
+
+test("ambiguous fuzzy user rules do not choose an arbitrary category", () => {
+  const rules: CategoryRule[] = [
+    {
+      id: "starbucks-shopping",
+      keyword: "星巴克",
+      normalizedKeyword: "星巴克",
+      category: "购物",
+      subcategory: "",
+    },
+    {
+      id: "starbucks-travel",
+      keyword: "星巴杯",
+      normalizedKeyword: "星巴杯",
+      category: "旅行",
+      subcategory: "",
+    },
+  ];
+
+  assert.notEqual(matchCategory("星巴", rules).matchSource, "user_rule");
+});
+
 test("payment account is opt-in instead of defaulting to WeChat", () => {
   assert.equal(parseEntry("35 午饭", [], now).account, "未指定");
   assert.equal(parseEntry("35 午饭 微信", [], now).account, "微信");
@@ -349,6 +386,79 @@ test("1.3 simplified taxonomy keeps overlapping concepts deterministic", () => {
     assert.equal(result.category, category, `${input} 一级分类`);
     assert.equal(result.subcategory, subcategory, `${input} 细分类`);
   }
+});
+
+test("generic drink and pastry terms classify while specific dishes keep priority", () => {
+  const cases: Array<[string, string, string]> = [
+    ["酒", "餐饮", "酒水"],
+    ["喝酒", "餐饮", "酒水"],
+    ["酒吧", "娱乐", "线下娱乐"],
+    ["酒店", "旅行", "住宿"],
+    ["料酒", "餐饮", "生鲜买菜"],
+    ["饼", "餐饮", "零食甜品"],
+    ["饼干", "餐饮", "零食甜品"],
+    ["月饼", "餐饮", "零食甜品"],
+    ["煎饼", "餐饮", "正餐"],
+    ["手抓饼", "餐饮", "正餐"],
+  ];
+
+  for (const [input, category, subcategory] of cases) {
+    const result = matchCategory(input);
+    assert.equal(result.category, category, `${input} 一级分类`);
+    assert.equal(result.subcategory, subcategory, `${input} 细分类`);
+  }
+
+  assert.equal(parseEntry("8 酒", [], now).subcategory, "酒水");
+  assert.equal(parseEntry("12 饼", [], now).subcategory, "零食甜品");
+
+  const rule: CategoryRule = {
+    id: "generic-drink-rule",
+    keyword: "酒",
+    normalizedKeyword: "酒",
+    category: "购物",
+    subcategory: "",
+  };
+  assert.equal(matchCategory("酒", [rule]).category, "购物");
+  assert.equal(matchCategory("买酒", [rule]).category, "购物");
+  const iodineAlcohol = matchCategory("买碘酒", [rule]);
+  assert.deepEqual(
+    [iodineAlcohol.category, iodineAlcohol.subcategory],
+    ["医疗", "药品"],
+  );
+  assert.equal(matchCategory("买药酒", [rule]).subcategory, "药品");
+  assert.equal(matchCategory("买料酒", [rule]).subcategory, "生鲜买菜");
+  assert.equal(matchCategory("酒店", [rule]).subcategory, "住宿");
+});
+
+test("ambiguous product and merchant keywords prefer the purchased item", () => {
+  const cases: Array<[string, string, string]> = [
+    ["玩具", "购物", "玩具母婴"],
+    ["买个玩偶", "购物", "玩具母婴"],
+    ["玩游戏", "娱乐", "游戏"],
+    ["买书", "学习", "图书文具"],
+    ["买书包", "购物", "服饰鞋包"],
+    ["笔记本电脑", "购物", "数码家电"],
+    ["住宿费", "旅行", "住宿"],
+    ["手机续费", "居住", "通信网络"],
+    ["买眼镜", "购物", "服饰鞋包"],
+    ["验光", "医疗", "就医检查"],
+    ["麻将", "娱乐", "线下娱乐"],
+    ["麦当劳玩具", "购物", "玩具母婴"],
+    ["淘宝购物", "购物", "其他购物"],
+    ["公司聚餐", "餐饮", "正餐"],
+    ["朋友聚会", "其他", ""],
+  ];
+
+  for (const [input, category, subcategory] of cases) {
+    const result = matchCategory(input);
+    assert.equal(result.category, category, `${input} 一级分类`);
+    assert.equal(result.subcategory, subcategory, `${input} 细分类`);
+  }
+
+  const mealWithToy = parseEntry("45 麦当劳玩具", [], now);
+  assert.equal(mealWithToy.category, "购物");
+  assert.equal(mealWithToy.subcategory, "玩具母婴");
+  assert.equal(mealWithToy.merchant, "麦当劳");
 });
 
 test("shopping classifies by item before marketplace channel when possible", () => {

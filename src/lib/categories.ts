@@ -33,7 +33,7 @@ export const categories: CategoryDefinition[] = [
       {
         name: "正餐",
         emoji: "🍜",
-        words: ["早餐","早饭","午饭","午餐","晚饭","晚餐","夜宵","宵夜","点外卖","外卖","餐厅","饭店","吃饭","聚餐","食堂","快餐","轻食","火锅","烧烤","烤肉","麻辣烫","冒菜","面馆","米线","螺蛳粉","麦当劳","肯德基","汉堡王","必胜客","海底捞","美团外卖","饿了么","小象外卖"],
+        words: ["早餐","早饭","午饭","午餐","晚饭","晚餐","夜宵","宵夜","点外卖","外卖","餐厅","饭店","吃饭","聚餐","食堂","快餐","轻食","火锅","烧烤","烤肉","麻辣烫","冒菜","面馆","米线","螺蛳粉","三明治","饭团","包子","馒头","饺子","锅贴","馄饨","煎饼","手抓饼","葱油饼","肉饼","馅饼","烧饼","大饼","披萨","麦当劳","肯德基","汉堡王","必胜客","海底捞","美团外卖","饿了么","小象外卖"],
         aliases: ["麦记","k记","mcdonalds","kfc","meituan","eleme"],
       },
       {
@@ -45,19 +45,19 @@ export const categories: CategoryDefinition[] = [
       {
         name: "酒水",
         emoji: "🍸",
-        words: ["酒水","啤酒","精酿","白酒","红酒","葡萄酒","香槟","起泡酒","清酒","梅酒","黄酒","鸡尾酒","highball","威士忌","波本","波本威士忌","黑麦威士忌","苏格兰威士忌","伏特加","金酒","琴酒","朗姆酒","龙舌兰","白兰地","干邑","梅斯卡尔","利口酒","力娇酒","苦艾酒","味美思","vermouth","汤力水","苏打水","姜汁汽水","姜汁啤酒","朝日","青岛啤酒"],
-        aliases: ["whisky","whiskey","beer","wine","vodka","gin","rum","tequila","brandy","cognac","bourbon","mezcal","liqueur","tonic","tonicwater","sodawater","gingerale","gingerbeer"],
+        words: ["酒水","酒","啤酒","精酿","白酒","红酒","葡萄酒","香槟","起泡酒","清酒","梅酒","黄酒","鸡尾酒","highball","威士忌","波本","波本威士忌","黑麦威士忌","苏格兰威士忌","伏特加","金酒","琴酒","朗姆酒","龙舌兰","白兰地","干邑","梅斯卡尔","利口酒","力娇酒","苦艾酒","味美思","vermouth","汤力水","苏打水","姜汁汽水","姜汁啤酒","朝日","青岛啤酒"],
+        aliases: ["whisky","whiskey","beer","wine","vodka","gin","rum","tequila","brandy","cognac","bourbon","mezcal","liqueur","tonic","tonicwater","sodawater","gingerale","gingerbeer","啤洒"],
       },
       {
         name: "零食甜品",
         emoji: "🥐",
-        words: ["零食","面包","蛋糕","甜品","甜点","烘焙","饼干","薯片","巧克力","冰淇淋","冰激凌","便利店零食","好利来","鲍师傅","泸溪河","元祖"],
+        words: ["零食","面包","蛋糕","甜品","甜点","烘焙","椰奶冻","饼","饼干","月饼","酥饼","老婆饼","鲜花饼","薯片","巧克力","冰淇淋","冰激凌","便利店零食","好利来","鲍师傅","泸溪河","元祖"],
         aliases: ["snack","bakery","dessert"],
       },
       {
         name: "生鲜买菜",
         emoji: "🥬",
-        words: ["买菜","多多买菜","美团买菜","菜市场","生鲜","蔬菜","水果","肉菜","鸡蛋","牛奶","盒马","叮咚买菜","朴朴","小象超市","钱大妈","永辉","山姆超市","沃尔玛","大润发","华润万家"],
+        words: ["买菜","多多买菜","美团买菜","菜市场","生鲜","蔬菜","水果","肉菜","鸡蛋","牛奶","调味料","料酒","盒马","叮咚买菜","朴朴","小象超市","钱大妈","永辉","山姆超市","沃尔玛","大润发","华润万家"],
         aliases: ["hema","dingdong","samsclub","sam'sclub"],
       },
     ],
@@ -80,12 +80,12 @@ export const categories: CategoryDefinition[] = [
     name: "娱乐",
     emoji: "🎮",
     color: "#b3a0c0",
-    words: ["娱乐","玩","聚会"],
+    words: ["娱乐"],
     aliases: ["entertainment"],
     subcategories: [
       { name: "游戏", emoji: "🎮", words: ["游戏","游戏充值","游戏皮肤","皮肤","点券","月卡","通行证","战令","抽卡","原神","崩坏","星穹铁道","绝区零","王者荣耀","和平精英","英雄联盟","LOL","Steam","Epic","PSN","PlayStation","Xbox","Nintendo","Switch游戏","暴雪","战网","米哈游","网易游戏","腾讯游戏"], aliases: ["skin","battlepass","steam","epicgames","mihoyo","hoyoverse"] },
       { name: "影视演出", emoji: "🎬", words: ["电影","电影票","电影院","演唱会","音乐节","话剧","舞台剧","演出","剧场","脱口秀","大麦","猫眼电影","淘票票"], aliases: ["cinema","concert"] },
-      { name: "线下娱乐", emoji: "🎯", words: ["KTV","桌游","密室","剧本杀","台球","保龄球","电玩","抓娃娃","游乐园","酒吧","清吧"], aliases: ["escape room","karaoke"] },
+      { name: "线下娱乐", emoji: "🎯", words: ["KTV","桌游","麻将","棋牌","密室","剧本杀","台球","保龄球","电玩","抓娃娃","游乐园","酒吧","清吧"], aliases: ["escape room","karaoke"] },
       { name: "直播互动", emoji: "🎁", words: ["直播打赏","直播礼物","打赏","抖音直播","虎牙","斗鱼","B站充电"], aliases: ["donate"] },
     ],
   },
@@ -97,9 +97,10 @@ export const categories: CategoryDefinition[] = [
     aliases: ["shopping"],
     subcategories: [
       { name: "日用家居", emoji: "🧻", words: ["日用品","生活用品","纸巾","洗衣液","洗发水","沐浴露","牙膏","牙刷","清洁用品","便利店","名创优品","无印良品","家具","家居","床品","被子","枕头","收纳","宜家","IKEA"], aliases: ["miniso","muji","ikea"] },
-      { name: "服饰鞋包", emoji: "👕", words: ["衣服","裤子","外套","鞋","鞋子","袜子","内衣","包包","服装","优衣库","ZARA","H&M","Nike","Adidas"], aliases: ["uniqlo","nike","adidas"] },
-      { name: "数码家电", emoji: "💻", words: ["手机","电脑","平板","耳机","键盘","鼠标","显示器","充电器","数据线","家电","苹果店","Apple Store","小米之家","华为商城"], aliases: ["applestore","xiaomi","huawei"] },
+      { name: "服饰鞋包", emoji: "👕", words: ["衣服","裤子","外套","鞋","鞋子","袜子","内衣","包包","书包","服装","买眼镜","墨镜","太阳镜","优衣库","ZARA","H&M","Nike","Adidas"], aliases: ["uniqlo","nike","adidas"] },
+      { name: "数码家电", emoji: "💻", words: ["手机","手机壳","手机保护壳","电脑","笔记本电脑","平板","耳机","键盘","鼠标","显示器","充电器","数据线","家电","苹果店","Apple Store","小米之家","华为商城"], aliases: ["applestore","xiaomi","huawei"] },
       { name: "美妆个护", emoji: "🧴", words: ["护肤","护肤品","化妆品","洗面奶","面膜","防晒","精华","面霜","香水","口红","理发","剪头发","美发"], aliases: ["skincare","sephora"] },
+      { name: "玩具母婴", emoji: "🧸", words: ["玩具","玩偶","公仔","毛绒玩具","儿童玩具","积木","拼图","乐高","婴儿用品","尿不湿","奶粉","奶瓶","推车"], aliases: ["toy","toys"] },
       { name: "其他购物", emoji: "📦", words: ["拼多多","淘宝","天猫","京东","京喜","唯品会","抖音商城","小红书商城","苏宁易购","得物","闲鱼","亚马逊","TEMU"], aliases: ["pdd","taobao","tmall","jd","vipshop","amazon"] },
     ],
   },
@@ -112,7 +113,7 @@ export const categories: CategoryDefinition[] = [
     subcategories: [
       { name: "房租房贷", emoji: "🏠", words: ["房租","租金","租房","房贷","月供"], aliases: ["rent","mortgage"] },
       { name: "水电燃气", emoji: "💡", words: ["水费","电费","水电费","燃气","燃气费","天然气","煤气费","水电燃气","国家电网","供电局"], aliases: ["electricity","utility bill"] },
-      { name: "通信网络", emoji: "📶", words: ["话费","话费充值","手机话费","流量包","手机流量","中国移动","中国联通","中国电信","移动话费","联通话费","电信话费","宽带","宽带费","网费","网络费","家庭宽带","光纤","有线电视"], aliases: ["mobile bill","broadband","internet bill"] },
+      { name: "通信网络", emoji: "📶", words: ["话费","话费充值","手机话费","手机续费","手机充值","流量费","流量包","手机流量","中国移动","中国联通","中国电信","移动话费","联通话费","电信话费","宽带","宽带费","网费","网络费","家庭宽带","光纤","有线电视"], aliases: ["mobile bill","broadband","internet bill"] },
       { name: "物业管理", emoji: "🏢", words: ["物业","物业费","管理费","车位管理费"], aliases: ["property fee"] },
       { name: "家庭维修", emoji: "🛠️", words: ["维修","家电维修","开锁","换锁","疏通","修水管","修空调","搬家"], aliases: ["repair"] },
       { name: "保险保障", emoji: "🛡️", words: ["保险","保费","医疗险","意外险","车险","寿险","重疾险"], aliases: ["insurance"] },
@@ -146,7 +147,7 @@ export const categories: CategoryDefinition[] = [
     aliases: ["healthcare"],
     subcategories: [
       { name: "就医检查", emoji: "🏥", words: ["挂号","门诊","医院","看病","检查","体检","化验","验血","拍片","CT","核磁","皮肤科","皮肤病","牙科","看牙","洗牙","补牙","拔牙","牙医","正畸","眼科","验光","配眼镜","眼镜","隐形眼镜","美瞳"], aliases: ["clinic","checkup","dentist","optical"] },
-      { name: "药品", emoji: "💊", words: ["买药","药店","药房","药品","处方药","感冒药","退烧药","止痛药"], aliases: ["pharmacy"] },
+      { name: "药品", emoji: "💊", words: ["买药","药店","药房","药品","处方药","感冒药","退烧药","止痛药","碘酒","药酒","酒精棉片"], aliases: ["pharmacy"] },
       { name: "保健补剂", emoji: "🧴", words: ["保健品","补剂","鱼油","维生素","肌酸","蛋白粉","益生菌"], aliases: ["supplement"] },
     ],
   },
@@ -157,8 +158,8 @@ export const categories: CategoryDefinition[] = [
     words: ["学习","教育"],
     aliases: ["education"],
     subcategories: [
-      { name: "图书文具", emoji: "📚", words: ["书","图书","教材","电子书","文具","笔记本","打印","复印"], aliases: ["book","kindle"] },
-      { name: "课程学费", emoji: "🎓", words: ["课程","网课","培训","培训班","健身课","语言课","慕课","得到课程","学费","住宿费","学校缴费","教材费"], aliases: ["course","udemy","coursera","tuition"] },
+      { name: "图书文具", emoji: "📚", words: ["书","看书","读物","图书","课本","教材","电子书","文具","笔记本","打印","复印"], aliases: ["book","kindle"] },
+      { name: "课程学费", emoji: "🎓", words: ["课程","网课","培训","培训班","健身课","语言课","慕课","得到课程","学费","学校缴费","教材费"], aliases: ["course","udemy","coursera","tuition"] },
       { name: "考试证书", emoji: "📝", words: ["考试费","报名费","考试报名","证书费","雅思","托福","GRE","考研报名"], aliases: ["ielts","toefl"] },
     ],
   },
@@ -169,7 +170,7 @@ export const categories: CategoryDefinition[] = [
     words: ["旅行","旅游","出游","度假"],
     aliases: ["travel"],
     subcategories: [
-      { name: "住宿", emoji: "🏨", words: ["酒店","宾馆","民宿","住宿","青旅","携程酒店","飞猪酒店"], aliases: ["airbnb","hotel","booking"] },
+      { name: "住宿", emoji: "🏨", words: ["酒店","宾馆","民宿","住宿","住宿费","青旅","携程酒店","飞猪酒店"], aliases: ["airbnb","hotel","booking"] },
       { name: "景点活动", emoji: "🎫", words: ["景点","门票","景区","博物馆门票","乐园门票","旅行活动"], aliases: ["ticket"] },
       { name: "旅行服务", emoji: "🗺️", words: ["旅行团","导游","行李寄存","旅行保险","租车","境外上网卡"], aliases: ["tour","rentalcar"] },
     ],
