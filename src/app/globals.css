@@ -1570,6 +1570,48 @@ button:not(.primary):not(.transaction-row):not(.discovery-card):not(
   padding: 10px;
   font-size: 10px;
 }
+.rules-disclosure {
+  margin-top: 12px;
+}
+.rules-disclosure > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 13px;
+  border: 1px solid #edf0e5;
+  border-radius: 8px;
+  background: #f8faf5;
+  color: var(--green);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+.rules-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+.rules-disclosure > summary::marker {
+  content: "";
+}
+.rules-disclosure > summary > span:first-child {
+  flex: 1;
+}
+.rules-disclosure-count {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 400;
+}
+.rules-disclosure > summary svg {
+  flex: 0 0 auto;
+  transition: transform 0.18s ease;
+}
+.rules-disclosure[open] > summary svg {
+  transform: rotate(90deg);
+}
+.rules-disclosure > .rules-list {
+  padding-top: 4px;
+}
 .rules-list > div:not(.rules-empty) {
   display: flex;
   align-items: center;
@@ -3201,6 +3243,10 @@ button:not(.primary):not(.transaction-row):not(.discovery-card):not(
     padding: 20px;
   }
   .rules-card > .muted {
+    font-size: 10px;
+  }
+  .rules-disclosure > summary {
+    padding: 0 12px;
     font-size: 10px;
   }
   .all-categories {
