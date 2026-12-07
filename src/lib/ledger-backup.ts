@@ -1,5 +1,12 @@
 import { z } from "zod";
-import { accounts, categories, getSubcategories, normalize } from "./categories";
+import {
+  accounts,
+  categories,
+  getSubcategories,
+  isSupportedCategoryPair,
+  normalize,
+  normalizeCategoryPair,
+} from "./categories";
 import { draftSchema } from "./validation";
 import { deterministicUuid } from "./transaction-idempotency";
 import type { CategoryRule, Transaction, User } from "@/types";
@@ -79,13 +86,40 @@ export function parseLedgerBackup(input: string) {
   } catch {
     throw new Error("备份文件不是有效的 JSON");
   }
-  const parsed = backupSchema.safeParse(raw);
+  const parsed = backupSchema.safeParse(normalizeBackupCategories(raw));
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
     const field = issue?.path.length ? `（${issue.path.join(".")}）` : "";
     throw new Error(`备份版本或账本字段无效${field}，${issue?.message || "请使用又寄了导出的 JSON 备份"}`);
   }
   return parsed.data;
+}
+
+function normalizeBackupCategories(input: unknown): unknown {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return input;
+  const backup = input as Record<string, unknown>;
+  return {
+    ...backup,
+    transactions: Array.isArray(backup.transactions)
+      ? backup.transactions.map(normalizeBackupCategoryRecord)
+      : backup.transactions,
+    rules: Array.isArray(backup.rules)
+      ? backup.rules.map(normalizeBackupCategoryRecord)
+      : backup.rules,
+  };
+}
+
+function normalizeBackupCategoryRecord(input: unknown): unknown {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return input;
+  const record = input as Record<string, unknown>;
+  const { category, subcategory = "" } = record;
+  if (
+    typeof category !== "string" ||
+    typeof subcategory !== "string" ||
+    !isSupportedCategoryPair(category, subcategory)
+  ) return input;
+
+  return { ...record, ...normalizeCategoryPair(category, subcategory) };
 }
 
 export async function rebindBackupTransactions(

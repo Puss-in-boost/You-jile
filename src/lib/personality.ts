@@ -1,5 +1,6 @@
 import type { Transaction } from "@/types";
 import { cents, localDate, money, shiftDate } from "./dates";
+import { normalizeCategoryPair } from "./categories";
 
 function expenseRows(rows: Transaction[]) {
   return rows.filter((row) => row.type === "expense");
@@ -63,7 +64,8 @@ function dominantCategory(rows: Transaction[], date: string) {
   rows
     .filter((row) => row.type === "expense" && row.date === date)
     .forEach((row) => {
-      map.set(row.category, (map.get(row.category) ?? 0) + cents(row.amount));
+      const category = normalizeCategoryPair(row.category, row.subcategory).category;
+      map.set(category, (map.get(category) ?? 0) + cents(row.amount));
     });
   return [...map.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
 }
@@ -342,10 +344,14 @@ export function spendingArchaeology(
         a.createdAt.localeCompare(b.createdAt),
     );
   const firstSame = sameTitle[0];
+  const candidateCategory = normalizeCategoryPair(
+    candidate.category,
+    candidate.subcategory,
+  );
   const titleMemory =
     sameTitle.length >= 2
       ? `「${candidate.title}」在账本里一共出现过 ${sameTitle.length} 次，第一次是 ${firstSame.date}。`
-      : `那天它被记进了「${candidate.category}${candidate.subcategory ? ` / ${candidate.subcategory}` : ""}」。`;
+      : `那天它被记进了「${candidateCategory.category}${candidateCategory.subcategory ? ` / ${candidateCategory.subcategory}` : ""}」。`;
 
   return {
     found: true,

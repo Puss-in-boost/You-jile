@@ -38,3 +38,16 @@ test("a retry with the same stable ID confirms the committed row without changin
   assert.equal(matchesTransactionDraft({ ...stored, amount: "35.61" }, draft, "user-a"), false);
   assert.equal(matchesTransactionDraft(stored, draft, "user-b"), false);
 });
+
+test("a retry treats legacy and current labels as the same transaction classification", () => {
+  const oldStored = {
+    ...stored,
+    category: "餐饮",
+    subcategory: "饮料",
+  };
+  assert.equal(matchesTransactionDraft(oldStored, {
+    ...draft,
+    subcategory: "零食饮料",
+  }, "user-a"), true);
+  assert.equal(matchesTransactionDraft({ ...oldStored, amount: "35.61" }, draft, "user-a"), false);
+});

@@ -37,25 +37,13 @@ export const categories: CategoryDefinition[] = [
         aliases: ["麦记","k记","mcdonalds","kfc","meituan","eleme"],
       },
       {
-        name: "饮料",
+        name: "零食饮料",
         emoji: "🥤",
-        words: ["饮料","咖啡","咖啡店","瑞幸","星巴克","拿铁","美式","澳白","摩卡","卡布奇诺","生椰","厚乳","手冲","manner","库迪","tims","皮爷咖啡","arabica","mstand","挪瓦咖啡","奶茶","茶饮","果茶","柠檬茶","喜茶","奈雪","茶百道","沪上阿姨","霸王茶姬","蜜雪冰城","古茗","一点点","益禾堂","书亦烧仙草","爷爷不泡茶","茶颜悦色","茉莉奶白","可乐","雪碧","芬达","果汁","椰汁","茶饮料","运动饮料"],
-        aliases: ["luckin","starbucks","星爸爸","拿鉄","cotti","%arabica","peets","nowwa","heytea","nayuki","mixue","cola"],
+        words: ["饮料","咖啡","咖啡店","瑞幸","星巴克","拿铁","美式","澳白","摩卡","卡布奇诺","生椰","厚乳","手冲","manner","库迪","tims","皮爷咖啡","arabica","mstand","挪瓦咖啡","奶茶","茶饮","果茶","柠檬茶","喜茶","奈雪","茶百道","沪上阿姨","霸王茶姬","蜜雪冰城","古茗","一点点","益禾堂","书亦烧仙草","爷爷不泡茶","茶颜悦色","茉莉奶白","可乐","雪碧","芬达","果汁","椰汁","茶饮料","运动饮料","酒水","酒","啤酒","精酿","白酒","红酒","葡萄酒","香槟","起泡酒","清酒","梅酒","黄酒","鸡尾酒","highball","威士忌","波本","波本威士忌","黑麦威士忌","苏格兰威士忌","伏特加","金酒","琴酒","朗姆酒","龙舌兰","白兰地","干邑","梅斯卡尔","利口酒","力娇酒","苦艾酒","味美思","vermouth","汤力水","苏打水","姜汁汽水","姜汁啤酒","朝日","青岛啤酒","零食","面包","蛋糕","甜品","甜点","烘焙","椰奶冻","饼","饼干","月饼","酥饼","老婆饼","鲜花饼","薯片","巧克力","冰淇淋","冰激凌","便利店零食","好利来","鲍师傅","泸溪河","元祖"],
+        aliases: ["luckin","starbucks","星爸爸","拿鉄","cotti","%arabica","peets","nowwa","heytea","nayuki","mixue","cola","whisky","whiskey","beer","wine","vodka","gin","rum","tequila","brandy","cognac","bourbon","mezcal","liqueur","tonic","tonicwater","sodawater","gingerale","gingerbeer","啤洒","snack","bakery","dessert"],
       },
       {
-        name: "酒水",
-        emoji: "🍸",
-        words: ["酒水","酒","啤酒","精酿","白酒","红酒","葡萄酒","香槟","起泡酒","清酒","梅酒","黄酒","鸡尾酒","highball","威士忌","波本","波本威士忌","黑麦威士忌","苏格兰威士忌","伏特加","金酒","琴酒","朗姆酒","龙舌兰","白兰地","干邑","梅斯卡尔","利口酒","力娇酒","苦艾酒","味美思","vermouth","汤力水","苏打水","姜汁汽水","姜汁啤酒","朝日","青岛啤酒"],
-        aliases: ["whisky","whiskey","beer","wine","vodka","gin","rum","tequila","brandy","cognac","bourbon","mezcal","liqueur","tonic","tonicwater","sodawater","gingerale","gingerbeer","啤洒"],
-      },
-      {
-        name: "零食甜品",
-        emoji: "🥐",
-        words: ["零食","面包","蛋糕","甜品","甜点","烘焙","椰奶冻","饼","饼干","月饼","酥饼","老婆饼","鲜花饼","薯片","巧克力","冰淇淋","冰激凌","便利店零食","好利来","鲍师傅","泸溪河","元祖"],
-        aliases: ["snack","bakery","dessert"],
-      },
-      {
-        name: "生鲜买菜",
+        name: "食材生鲜",
         emoji: "🥬",
         words: ["买菜","多多买菜","美团买菜","菜市场","生鲜","蔬菜","水果","肉菜","鸡蛋","牛奶","调味料","料酒","盒马","叮咚买菜","朴朴","小象超市","钱大妈","永辉","山姆超市","沃尔玛","大润发","华润万家"],
         aliases: ["hema","dingdong","samsclub","sam'sclub"],
@@ -101,14 +89,14 @@ export const categories: CategoryDefinition[] = [
       { name: "数码家电", emoji: "💻", words: ["手机","手机壳","手机保护壳","电脑","笔记本电脑","平板","耳机","键盘","鼠标","显示器","充电器","数据线","家电","苹果店","Apple Store","小米之家","华为商城"], aliases: ["applestore","xiaomi","huawei"] },
       { name: "美妆个护", emoji: "🧴", words: ["护肤","护肤品","化妆品","洗面奶","面膜","防晒","精华","面霜","香水","口红","理发","剪头发","美发"], aliases: ["skincare","sephora"] },
       { name: "玩具母婴", emoji: "🧸", words: ["玩具","玩偶","公仔","毛绒玩具","儿童玩具","积木","拼图","乐高","婴儿用品","尿不湿","奶粉","奶瓶","推车"], aliases: ["toy","toys"] },
-      { name: "其他购物", emoji: "📦", words: ["拼多多","淘宝","天猫","京东","京喜","唯品会","抖音商城","小红书商城","苏宁易购","得物","闲鱼","亚马逊","TEMU"], aliases: ["pdd","taobao","tmall","jd","vipshop","amazon"] },
+      { name: "网购平台", emoji: "📦", words: ["拼多多","淘宝","天猫","京东","京喜","唯品会","抖音商城","小红书商城","苏宁易购","得物","闲鱼","亚马逊","TEMU"], aliases: ["pdd","taobao","tmall","jd","vipshop","amazon"] },
     ],
   },
   {
     name: "居住",
     emoji: "🏠",
     color: "#597968",
-    words: ["居住","住房","生活缴费","缴费","账单缴费"],
+    words: ["居住","住房","生活缴费"],
     aliases: ["housing","utilities"],
     subcategories: [
       { name: "房租房贷", emoji: "🏠", words: ["房租","租金","租房","房贷","月供"], aliases: ["rent","mortgage"] },
@@ -116,6 +104,15 @@ export const categories: CategoryDefinition[] = [
       { name: "通信网络", emoji: "📶", words: ["话费","话费充值","手机话费","手机续费","手机充值","流量费","流量包","手机流量","中国移动","中国联通","中国电信","移动话费","联通话费","电信话费","宽带","宽带费","网费","网络费","家庭宽带","光纤","有线电视"], aliases: ["mobile bill","broadband","internet bill"] },
       { name: "物业管理", emoji: "🏢", words: ["物业","物业费","管理费","车位管理费"], aliases: ["property fee"] },
       { name: "家庭维修", emoji: "🛠️", words: ["维修","家电维修","开锁","换锁","疏通","修水管","修空调","搬家"], aliases: ["repair"] },
+    ],
+  },
+  {
+    name: "生活服务",
+    emoji: "🧾",
+    color: "#9a9b83",
+    words: ["生活服务"],
+    aliases: [],
+    subcategories: [
       { name: "保险保障", emoji: "🛡️", words: ["保险","保费","医疗险","意外险","车险","寿险","重疾险"], aliases: ["insurance"] },
       { name: "政务服务", emoji: "🏛️", words: ["证件费","行政费","工本费","签证费","驾照换证","护照办理"], aliases: ["government fee"] },
     ],
@@ -206,15 +203,19 @@ export const categories: CategoryDefinition[] = [
 ];
 
 export const LEGACY_CATEGORY_MAP: Record<string, { category: string; subcategory: string }> = {
-  咖啡饮品: { category: "餐饮", subcategory: "饮料" },
+  咖啡饮品: { category: "餐饮", subcategory: "零食饮料" },
   生活缴费: { category: "居住", subcategory: "" },
 };
 
 const LEGACY_SUBCATEGORY_MAP: Record<string, Record<string, string>> = {
   餐饮: {
-    咖啡饮品: "饮料",
-    奶茶茶饮: "饮料",
-    零食烘焙: "零食甜品",
+    咖啡饮品: "零食饮料",
+    奶茶茶饮: "零食饮料",
+    零食烘焙: "零食饮料",
+    饮料: "零食饮料",
+    酒水: "零食饮料",
+    零食甜品: "零食饮料",
+    生鲜买菜: "食材生鲜",
   },
   交通: {
     公交地铁: "公共交通",
@@ -223,7 +224,8 @@ const LEGACY_SUBCATEGORY_MAP: Record<string, Record<string, string>> = {
     驾车用车: "用车",
   },
   购物: {
-    电商购物: "其他购物",
+    电商购物: "网购平台",
+    其他购物: "网购平台",
     日用百货: "日用家居",
     家居用品: "日用家居",
   },
@@ -264,6 +266,32 @@ const LEGACY_SUBCATEGORY_MAP: Record<string, Record<string, string>> = {
   },
 };
 
+const LEGACY_CATEGORY_PAIR_MAP: Record<
+  string,
+  { category: string; subcategory: string }
+> = {
+  "居住\u0000保险保障": { category: "生活服务", subcategory: "保险保障" },
+  "居住\u0000政务服务": { category: "生活服务", subcategory: "政务服务" },
+};
+
+export const isSupportedCategoryPair = (category: string, subcategory = "") => {
+  const legacyCategory = LEGACY_CATEGORY_MAP[category];
+  const isCurrentCategory = categories.some((item) => item.name === category);
+  if (!isCurrentCategory && !legacyCategory) return false;
+  if (!subcategory) return true;
+
+  const canonical = legacyCategory?.category ?? category;
+  if (
+    Object.hasOwn(LEGACY_SUBCATEGORY_MAP[category] ?? {}, subcategory) ||
+    Object.hasOwn(LEGACY_SUBCATEGORY_MAP[canonical] ?? {}, subcategory) ||
+    legacyCategory?.subcategory === subcategory ||
+    LEGACY_CATEGORY_PAIR_MAP[`${canonical}\u0000${subcategory}`]
+  ) return true;
+
+  if (legacyCategory?.subcategory) return false;
+  return getSubcategories(canonical).some((item) => item.name === subcategory);
+};
+
 export const getCategory = (name: string) => {
   const canonical = LEGACY_CATEGORY_MAP[name]?.category ?? name;
   return categories.find((c) => c.name === canonical) ?? categories[categories.length - 1];
@@ -280,6 +308,9 @@ export const normalizeCategoryPair = (category: string, subcategory = "") => {
     LEGACY_SUBCATEGORY_MAP[canonical]?.[subcategory] ??
     legacyCategory?.subcategory ??
     subcategory;
+  const movedPair = LEGACY_CATEGORY_PAIR_MAP[`${canonical}\u0000${legacySubcategory}`];
+  if (movedPair) return movedPair;
+
   const allowed = getSubcategories(canonical);
   const normalizedSubcategory = allowed.some((s) => s.name === legacySubcategory)
     ? legacySubcategory

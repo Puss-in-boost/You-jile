@@ -35,17 +35,17 @@ const now = new Date(2026, 4, 18, 12);
 const samples = [
   ["35 午饭", "35.00", "餐饮", "正餐", "2026-05-18"],
   ["午饭35", "35.00", "餐饮", "正餐", "2026-05-18"],
-  ["18 瑞幸", "18.00", "餐饮", "饮料", "2026-05-18"],
+  ["18 瑞幸", "18.00", "餐饮", "零食饮料", "2026-05-18"],
   ["昨天打车26", "26.00", "交通", "打车", "2026-05-17"],
   ["26昨天打车", "26.00", "交通", "打车", "2026-05-17"],
   ["上个月房租1200", "1200.00", "居住", "房租房贷", "2026-04-18"],
   ["工资3600", "3600.00", "收入", "工资薪酬", "2026-05-18"],
-  ["买了杯拿铁22", "22.00", "餐饮", "饮料", "2026-05-18"],
+  ["买了杯拿铁22", "22.00", "餐饮", "零食饮料", "2026-05-18"],
   ["共享单车1.5", "1.50", "交通", "骑行", "2026-05-18"],
   ["昨晚火锅168", "168.00", "餐饮", "正餐", "2026-05-17"],
-  ["今天奶茶20", "20.00", "餐饮", "饮料", "2026-05-18"],
+  ["今天奶茶20", "20.00", "餐饮", "零食饮料", "2026-05-18"],
   ["前天电影45", "45.00", "娱乐", "影视演出", "2026-05-16"],
-  ["１８　瑞幸", "18.00", "餐饮", "饮料", "2026-05-18"],
+  ["１８　瑞幸", "18.00", "餐饮", "零食饮料", "2026-05-18"],
 ] as const;
 
 for (const [input, amount, category, subcategory, date] of samples)
@@ -111,24 +111,24 @@ test("fuzzy matching stays conservative", () => {
   for (const text of ["luckn", "星巴"]) {
     const r = matchCategory(text);
     assert.equal(r.category, "餐饮");
-    assert.equal(r.subcategory, "饮料");
+    assert.equal(r.subcategory, "零食饮料");
     assert.equal(r.matchSource, "fuzzy");
     assert.ok(r.confidence > 0.65);
     assert.ok(r.matchedKeyword);
   }
-  assert.equal(matchCategory("拿鉄").subcategory, "饮料");
+  assert.equal(matchCategory("拿鉄").subcategory, "零食饮料");
   assert.equal(matchCategory("滴滴出行").category, "交通");
-  assert.equal(matchCategory("盒马").subcategory, "生鲜买菜");
-  assert.equal(matchCategory("霸王茶姬").subcategory, "饮料");
+  assert.equal(matchCategory("盒马").subcategory, "食材生鲜");
+  assert.equal(matchCategory("霸王茶姬").subcategory, "零食饮料");
   assert.equal(matchCategory("完全不认识的东西").category, "其他");
   assert.equal(matchCategory("巴").category, "其他");
 });
 
 test("fuzzy matching handles context and common single-character typos", () => {
   const cases: Array<[string, string, string]> = [
-    ["今儿一杯 luckn", "餐饮", "饮料"],
-    ["今天星巴", "餐饮", "饮料"],
-    ["星吧克一杯", "餐饮", "饮料"],
+    ["今儿一杯 luckn", "餐饮", "零食饮料"],
+    ["今天星巴", "餐饮", "零食饮料"],
+    ["星吧克一杯", "餐饮", "零食饮料"],
     ["买个三明冶", "餐饮", "正餐"],
     ["笔记本电恼", "购物", "数码家电"],
   ];
@@ -218,7 +218,7 @@ test("integer cents, month isolation and top-level grouping", () => {
   assert.equal(s.balance, 8170);
   assert.equal(s.groups[0].name, "餐饮");
   assert.equal(s.groups[0].total, 1830);
-  assert.equal(s.subgroups.find((x) => x.subcategory === "饮料")?.total, 1800);
+  assert.equal(s.subgroups.find((x) => x.subcategory === "零食饮料")?.total, 1800);
 });
 
 
@@ -252,9 +252,9 @@ test("rich built-in dictionary covers common daily wording", () => {
   const cases: Array<[string, string, string]> = [
     ["点外卖", "餐饮", "正餐"],
     ["美团外卖", "餐饮", "正餐"],
-    ["盒马", "餐饮", "生鲜买菜"],
-    ["多多买菜", "餐饮", "生鲜买菜"],
-    ["拼多多", "购物", "其他购物"],
+    ["盒马", "餐饮", "食材生鲜"],
+    ["多多买菜", "餐饮", "食材生鲜"],
+    ["拼多多", "购物", "网购平台"],
     ["皮肤", "娱乐", "游戏"],
     ["王者荣耀皮肤", "娱乐", "游戏"],
     ["Steam", "娱乐", "游戏"],
@@ -358,15 +358,15 @@ test("platform memberships outrank generic shopping merchant matches", () => {
 
 test("1.3 simplified taxonomy keeps overlapping concepts deterministic", () => {
   const cases: Array<[string, string, string]> = [
-    ["瑞幸", "餐饮", "饮料"],
-    ["霸王茶姬", "餐饮", "饮料"],
-    ["可乐", "餐饮", "饮料"],
-    ["伏特加", "餐饮", "酒水"],
-    ["金酒", "餐饮", "酒水"],
-    ["朗姆酒", "餐饮", "酒水"],
-    ["龙舌兰", "餐饮", "酒水"],
-    ["汤力水", "餐饮", "酒水"],
-    ["苏打水", "餐饮", "酒水"],
+    ["瑞幸", "餐饮", "零食饮料"],
+    ["霸王茶姬", "餐饮", "零食饮料"],
+    ["可乐", "餐饮", "零食饮料"],
+    ["伏特加", "餐饮", "零食饮料"],
+    ["金酒", "餐饮", "零食饮料"],
+    ["朗姆酒", "餐饮", "零食饮料"],
+    ["龙舌兰", "餐饮", "零食饮料"],
+    ["汤力水", "餐饮", "零食饮料"],
+    ["苏打水", "餐饮", "零食饮料"],
     ["地铁", "交通", "公共交通"],
     ["12306", "交通", "长途交通"],
     ["机票", "交通", "长途交通"],
@@ -390,14 +390,14 @@ test("1.3 simplified taxonomy keeps overlapping concepts deterministic", () => {
 
 test("generic drink and pastry terms classify while specific dishes keep priority", () => {
   const cases: Array<[string, string, string]> = [
-    ["酒", "餐饮", "酒水"],
-    ["喝酒", "餐饮", "酒水"],
+    ["酒", "餐饮", "零食饮料"],
+    ["喝酒", "餐饮", "零食饮料"],
     ["酒吧", "娱乐", "线下娱乐"],
     ["酒店", "旅行", "住宿"],
-    ["料酒", "餐饮", "生鲜买菜"],
-    ["饼", "餐饮", "零食甜品"],
-    ["饼干", "餐饮", "零食甜品"],
-    ["月饼", "餐饮", "零食甜品"],
+    ["料酒", "餐饮", "食材生鲜"],
+    ["饼", "餐饮", "零食饮料"],
+    ["饼干", "餐饮", "零食饮料"],
+    ["月饼", "餐饮", "零食饮料"],
     ["煎饼", "餐饮", "正餐"],
     ["手抓饼", "餐饮", "正餐"],
   ];
@@ -408,8 +408,8 @@ test("generic drink and pastry terms classify while specific dishes keep priorit
     assert.equal(result.subcategory, subcategory, `${input} 细分类`);
   }
 
-  assert.equal(parseEntry("8 酒", [], now).subcategory, "酒水");
-  assert.equal(parseEntry("12 饼", [], now).subcategory, "零食甜品");
+  assert.equal(parseEntry("8 酒", [], now).subcategory, "零食饮料");
+  assert.equal(parseEntry("12 饼", [], now).subcategory, "零食饮料");
 
   const rule: CategoryRule = {
     id: "generic-drink-rule",
@@ -426,7 +426,7 @@ test("generic drink and pastry terms classify while specific dishes keep priorit
     ["医疗", "药品"],
   );
   assert.equal(matchCategory("买药酒", [rule]).subcategory, "药品");
-  assert.equal(matchCategory("买料酒", [rule]).subcategory, "生鲜买菜");
+  assert.equal(matchCategory("买料酒", [rule]).subcategory, "食材生鲜");
   assert.equal(matchCategory("酒店", [rule]).subcategory, "住宿");
 });
 
@@ -444,7 +444,7 @@ test("ambiguous product and merchant keywords prefer the purchased item", () => 
     ["验光", "医疗", "就医检查"],
     ["麻将", "娱乐", "线下娱乐"],
     ["麦当劳玩具", "购物", "玩具母婴"],
-    ["淘宝购物", "购物", "其他购物"],
+    ["淘宝购物", "购物", "网购平台"],
     ["公司聚餐", "餐饮", "正餐"],
     ["朋友聚会", "其他", ""],
   ];
@@ -474,7 +474,7 @@ test("shopping classifies by item before marketplace channel when possible", () 
     [matchCategory("拼多多纸巾").category, matchCategory("拼多多纸巾").subcategory],
     ["购物", "日用家居"],
   );
-  assert.equal(matchCategory("淘宝").subcategory, "其他购物");
+  assert.equal(matchCategory("淘宝").subcategory, "网购平台");
 });
 
 test("expanded income intent recognizes common incoming money", () => {
@@ -960,7 +960,7 @@ test("deleted user rule falls back to the current default classifier", () => {
   assert.equal(dependsOnRule(row, removedRule), true);
   const next = classifyWithCurrentRules(row, []);
   assert.equal(next.category, "餐饮");
-  assert.equal(next.subcategory, "饮料");
+  assert.equal(next.subcategory, "零食饮料");
   assert.equal(next.type, "expense");
 });
 
@@ -1011,7 +1011,7 @@ test("historical repair only flags text entries that disagree with current rules
 
   assert.equal(needsReclassification(stale, []), true);
   assert.equal(needsReclassification(manual, []), false);
-  assert.equal(classifyTitle(stale.title, []).subcategory, "饮料");
+  assert.equal(classifyTitle(stale.title, []).subcategory, "零食饮料");
 });
 
 

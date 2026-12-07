@@ -80,6 +80,19 @@ test("historical categories normalize for filtering while preserving original fi
   assert.equal(selected[0], rows[0]);
 });
 
+test("new category filters include moved historical insurance and government bills", () => {
+  const rows = [
+    transaction({ id: "old-insurance", category: "居住", subcategory: "保险保障", amount: "80.00" }),
+    transaction({ id: "old-government", category: "生活缴费", subcategory: "政务服务", amount: "20.00" }),
+    transaction({ id: "home", category: "居住", subcategory: "水电燃气", amount: "30.00" }),
+  ];
+  const before = structuredClone(rows);
+  const selected = selectLedgerRows(rows, filters("category=生活服务"));
+  assert.deepEqual(selected.map((row) => row.id), ["old-insurance", "old-government"]);
+  assert.equal(ledgerTotals(selected).expense, 10000);
+  assert.deepEqual(rows, before);
+});
+
 test("search normalizes full width, surrounding whitespace and case and includes canonical labels", () => {
   const rows = [transaction({ title: "ＣＯＦＦＥＥ Beans", merchant: "Synthetic Cafe", detail: "拿铁" })];
   assert.equal(selectLedgerRows(rows, filters("q=%20coffee%20%20")).length, 1);
