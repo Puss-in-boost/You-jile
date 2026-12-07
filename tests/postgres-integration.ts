@@ -155,6 +155,11 @@ async function main() {
     const beforeReclassification = await list(jarA);
     const ruleCreated = await jars.run(jarA, () => ruleRoutes.POST(new Request("http://127.0.0.1:3000/api/rules", { method: "POST", headers: { "Content-Type": "application/json", "X-Ledger-User": userA }, body: JSON.stringify({ keyword: "合成瑞幸咖啡", category: "餐饮", subcategory: "饮料" }) })));
     assert.equal(ruleCreated.status, 200);
+    assert.deepEqual(
+      ((await ruleCreated.json()) as { category: string; subcategory: string }),
+      { category: "餐饮", subcategory: "零食饮料" },
+      "legacy category rules must be stored with their canonical subcategory",
+    );
     const reclassified = await jars.run(jarA, () => ruleRoutes.PATCH(new Request("http://127.0.0.1:3000/api/rules", { method: "PATCH", headers: { "X-Ledger-User": userA } })));
     assert.equal(reclassified.status, 200);
     assert.ok((await reclassified.json()).reclassified >= 1);
@@ -165,6 +170,7 @@ async function main() {
       assert.equal(after.type, before.type);
     }
     assert.equal(afterReclassification.find(row => row.title === "合成瑞幸咖啡")?.category, "餐饮");
+    assert.equal(afterReclassification.find(row => row.title === "合成瑞幸咖啡")?.subcategory, "零食饮料");
     pass("real rule recalculation changes categories while preserving historical amounts and directions");
 
     const rollbackId = nodeCrypto.randomUUID();

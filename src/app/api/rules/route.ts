@@ -9,9 +9,8 @@ import {
   withUser,
 } from "@/lib/auth-server";
 import {
-  categories,
   getDisplayEmoji,
-  getSubcategories,
+  isSupportedCategoryPair,
   normalize,
   normalizeCategoryPair,
 } from "@/lib/categories";
@@ -33,12 +32,12 @@ export async function POST(req: Request) {
         keyword: z.string().trim().min(1).max(120),
         category: z
           .string()
-          .refine((v) => categories.some((c) => c.name === v)),
+          .refine((value) => isSupportedCategoryPair(value)),
         subcategory: z.string().max(60).default(""),
       })
       .superRefine((value, ctx) => {
         if (!value.subcategory) return;
-        if (!getSubcategories(value.category).some((s) => s.name === value.subcategory)) {
+        if (!isSupportedCategoryPair(value.category, value.subcategory)) {
           ctx.addIssue({ code: "custom", path: ["subcategory"], message: "细分类无效" });
         }
       })
