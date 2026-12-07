@@ -54,16 +54,16 @@ test("legacy category and subcategory aliases share the same canonical detail", 
     transaction({ id: "current", amount: "0.20" }),
     transaction({ id: "meal", subcategory: "正餐", amount: "50.00" }),
   ];
-  const detail = buildCategoryDrilldown(rows, "2026-05", { category: "餐饮", subcategory: "饮料" });
+  const detail = buildCategoryDrilldown(rows, "2026-05", { category: "餐饮", subcategory: "零食饮料" });
   assert.equal(detail.categoryTotal, 9080);
   assert.equal(detail.selectedTotal, 4080);
   assert.equal(detail.selectedRows.length, 4);
-  assert.equal(detail.subcategories.filter((item) => item.name === "饮料").length, 1);
-  assert.equal(detail.subcategories.find((item) => item.name === "饮料")?.count, 4);
+  assert.equal(detail.subcategories.filter((item) => item.name === "零食饮料").length, 1);
+  assert.equal(detail.subcategories.find((item) => item.name === "零食饮料")?.count, 4);
   const legacySelection = buildCategoryDrilldown(rows, "2026-05", {
     category: "咖啡饮品", subcategory: "咖啡饮品",
   });
-  assert.deepEqual(legacySelection.drill, { category: "餐饮", subcategory: "饮料" });
+  assert.deepEqual(legacySelection.drill, { category: "餐饮", subcategory: "零食饮料" });
   assert.deepEqual(legacySelection.selectedRows, detail.selectedRows);
 });
 
@@ -119,7 +119,7 @@ test("normalized details retain original row references, amounts, direction and 
   const before = structuredClone(rows);
   rows.forEach((row) => Object.freeze(row));
   Object.freeze(rows);
-  const detail = buildCategoryDrilldown(rows, "2026-05", { category: "餐饮", subcategory: "饮料" });
+  const detail = buildCategoryDrilldown(rows, "2026-05", { category: "餐饮", subcategory: "零食饮料" });
   assert.deepEqual(detail.sortedRows.map((row) => row.id), ["evening", "morning", "earlier"]);
   assert.equal(detail.selectedTotal, 60);
   assert.strictEqual(detail.sortedRows[0], rows[2]);
@@ -128,7 +128,7 @@ test("normalized details retain original row references, amounts, direction and 
 });
 
 test("empty detail has zero totals and no stale grouping or transactions", () => {
-  const detail = buildCategoryDrilldown([transaction({})], "2026-04", { category: "餐饮", subcategory: "饮料" });
+  const detail = buildCategoryDrilldown([transaction({})], "2026-04", { category: "餐饮", subcategory: "零食饮料" });
   assert.equal(detail.categoryTotal, 0);
   assert.equal(detail.selectedTotal, 0);
   assert.deepEqual(detail.subcategories, []);
@@ -146,8 +146,53 @@ test("the rendered detail shows canonical labels and includes original historica
     onOpenSubcategory: () => {},
     onEdit: () => {},
   }));
-  assert.match(markup, /饮料 花在了哪里/);
+  assert.match(markup, /零食饮料 花在了哪里/);
   assert.match(markup, /返回餐饮细分/);
   assert.match(markup, /历史合成咖啡/);
   assert.match(markup, /18\.50/);
+});
+
+test("renamed food groups include legacy bills without changing their stored values", () => {
+  const rows = [
+    transaction({ id: "legacy-drink", subcategory: "饮料", amount: "10.00" }),
+    transaction({ id: "legacy-alcohol", subcategory: "酒水", amount: "20.00" }),
+    transaction({ id: "legacy-dessert", subcategory: "零食甜品", amount: "30.00" }),
+    transaction({ id: "legacy-fresh", subcategory: "生鲜买菜", amount: "40.00" }),
+    transaction({ id: "current-drink", subcategory: "零食饮料", amount: "5.00" }),
+  ];
+  const before = structuredClone(rows);
+  const detail = buildCategoryDrilldown(rows, "2026-05", {
+    category: "餐饮",
+    subcategory: "零食饮料",
+  });
+  assert.equal(detail.selectedTotal, 6500);
+  assert.deepEqual(detail.selectedRows.map((row) => row.id), [
+    "legacy-drink", "legacy-alcohol", "legacy-dessert", "current-drink",
+  ]);
+  assert.equal(detail.subcategories.find((item) => item.name === "食材生鲜")?.total, 4000);
+  assert.deepEqual(rows, before);
+});
+
+test("insurance and government bills move into the shared life-services group", () => {
+  const rows = [
+    transaction({ id: "old-insurance", category: "居住", subcategory: "保险保障", amount: "50.00" }),
+    transaction({ id: "old-government", category: "生活缴费", subcategory: "政务服务", amount: "60.00" }),
+    transaction({ id: "current-service", category: "生活服务", subcategory: "保险保障", amount: "10.00" }),
+    transaction({ id: "home-utility", category: "居住", subcategory: "水电燃气", amount: "20.00" }),
+  ];
+  const before = structuredClone(rows);
+  const insurance = buildCategoryDrilldown(rows, "2026-05", {
+    category: "生活服务",
+    subcategory: "保险保障",
+  });
+  const government = buildCategoryDrilldown(rows, "2026-05", {
+    category: "生活服务",
+    subcategory: "政务服务",
+  });
+  assert.equal(insurance.selectedTotal, 6000);
+  assert.deepEqual(insurance.selectedRows.map((row) => row.id), ["old-insurance", "current-service"]);
+  assert.equal(government.selectedTotal, 6000);
+  assert.equal(summarize(rows, "2026-05").groups.find((item) => item.name === "生活服务")?.total, 12000);
+  assert.equal(summarize(rows, "2026-05").groups.find((item) => item.name === "居住")?.total, 2000);
+  assert.deepEqual(rows, before);
 });

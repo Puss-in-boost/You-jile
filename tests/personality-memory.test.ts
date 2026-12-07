@@ -84,6 +84,17 @@ test("recorded expenses with sufficient history keep the established weather and
   assert.equal(index.label, "有点又寄");
 });
 
+test("wallet weather groups historical categories under the current names", () => {
+  const rows = [
+    ...establishedHistory(),
+    transaction({ id: "old-service", category: "生活缴费", subcategory: "保险保障", amount: "10.00" }),
+    transaction({ id: "current-service", category: "生活服务", subcategory: "政务服务", amount: "15.00" }),
+    transaction({ id: "housing", category: "居住", subcategory: "水电燃气", amount: "20.00" }),
+  ];
+  const weather = walletWeather(rows, today);
+  assert.match(weather.detail, /今天主要是「生活服务」/);
+});
+
 test("a recorded expense without comparison history still waits for a baseline", () => {
   const weather = walletWeather([transaction()], today);
   const index = jileIndex([transaction()], today);

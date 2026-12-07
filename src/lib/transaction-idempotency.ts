@@ -1,4 +1,5 @@
 import type { Draft } from "@/types";
+import { normalizeCategoryPair } from "./categories";
 
 type TransactionFields = Pick<
   Draft,
@@ -15,6 +16,11 @@ export function matchesTransactionDraft(
   userId: string,
 ) {
   const transactionDate = field(row, "date", "transaction_date");
+  const draftCategory = normalizeCategoryPair(draft.category, draft.subcategory);
+  const rowCategory = normalizeCategoryPair(
+    String(field(row, "category", "category")),
+    String(field(row, "subcategory", "subcategory") ?? ""),
+  );
   const date = transactionDate instanceof Date
     ? transactionDate.toISOString().slice(0, 10)
     : String(transactionDate ?? "").slice(0, 10);
@@ -22,8 +28,8 @@ export function matchesTransactionDraft(
     String(field(row, "userId", "user_id")) === userId &&
     field(row, "type", "type") === draft.type &&
     Number(field(row, "amount", "amount")).toFixed(2) === Number(draft.amount).toFixed(2) &&
-    String(field(row, "category", "category")) === draft.category &&
-    String(field(row, "subcategory", "subcategory") ?? "") === draft.subcategory &&
+    rowCategory.category === draftCategory.category &&
+    rowCategory.subcategory === draftCategory.subcategory &&
     String(field(row, "title", "title")) === draft.title &&
     date === draft.date &&
     field(row, "source", "source") === draft.source &&

@@ -118,6 +118,38 @@ test("empty ledger backup retains rules and personal preferences", () => {
   assert.equal(backup.profile.defaultAccount, user.defaultAccount);
 });
 
+test("old backup categories normalize on restore without changing money or dates", () => {
+  const value = JSON.parse(exportLedgerBackup(user, [
+    { ...row, type: "expense", amount: "12.34", category: "餐饮", subcategory: "酒水", date: "2021-01-02" },
+    { ...row, id: "733b12fe-d10a-4e1a-a71f-9a0d113f8894", type: "expense", amount: "56.78", category: "居住", subcategory: "保险保障" },
+    { ...row, id: "a253eff1-57e9-4e56-ad66-693c723a1a1c", type: "expense", amount: "6.00", category: "咖啡饮品", subcategory: "咖啡饮品" },
+  ], []));
+  value.rules = [
+    { keyword: "葡萄酒", category: "餐饮", subcategory: "酒水" },
+    { keyword: "保险", category: "居住", subcategory: "保险保障" },
+  ];
+
+  const backup = parseLedgerBackup(JSON.stringify(value));
+  assert.deepEqual(backup.transactions.map(({ category, subcategory, amount, date, type }) => ({
+    category, subcategory, amount, date, type,
+  })), [
+    { category: "餐饮", subcategory: "零食饮料", amount: "12.34", date: "2021-01-02", type: "expense" },
+    { category: "生活服务", subcategory: "保险保障", amount: "56.78", date: row.date, type: "expense" },
+    { category: "餐饮", subcategory: "零食饮料", amount: "6.00", date: row.date, type: "expense" },
+  ]);
+  assert.deepEqual(backup.rules.map(({ category, subcategory }) => ({ category, subcategory })), [
+    { category: "餐饮", subcategory: "零食饮料" },
+    { category: "生活服务", subcategory: "保险保障" },
+  ]);
+});
+
+test("old category names with an unknown subcategory remain invalid in backups", () => {
+  const value = JSON.parse(exportLedgerBackup(user, [row], []));
+  value.transactions[0].category = "餐饮";
+  value.transactions[0].subcategory = "未知旧细类";
+  assert.throws(() => parseLedgerBackup(JSON.stringify(value)), /subcategory/);
+});
+
 
 test("JSON backup rejects oversized owner metadata before generating rebound identifiers", () => {
   const value = JSON.parse(exportLedgerBackup(user, [], []));

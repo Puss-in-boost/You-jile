@@ -14,7 +14,15 @@ function transaction(overrides: Partial<Transaction> = {}): Transaction {
 
 test("CSV preserves the existing nine-column profile export with BOM and CRLF", () => {
   const rows = [transaction({ detail: "拿铁", merchant: "合成商家" })];
-  assert.equal(transactionCSV(rows), '\uFEFF"日期","类型","金额","一级分类","细分类","商品细分","商家","标题","账户"\r\n"2026-12-01","支出","18.50","餐饮","饮料","拿铁","合成商家","合成咖啡","微信"');
+  assert.equal(transactionCSV(rows), '\uFEFF"日期","类型","金额","一级分类","细分类","商品细分","商家","标题","账户"\r\n"2026-12-01","支出","18.50","餐饮","零食饮料","拿铁","合成商家","合成咖啡","微信"');
+});
+
+test("CSV exports legacy classifications under their current group and preserves source rows", () => {
+  const rows = [transaction({ category: "居住", subcategory: "保险保障", amount: "80.25" })];
+  const before = structuredClone(rows);
+  const csv = transactionCSV(rows);
+  assert.match(csv, /"生活服务","保险保障","","","合成咖啡"/);
+  assert.deepEqual(rows, before);
 });
 
 test("empty export contains its header and income preserves its type and original amount", () => {

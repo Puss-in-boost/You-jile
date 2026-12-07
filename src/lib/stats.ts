@@ -458,7 +458,8 @@ export function recurringExpenses(
       const variation = averageMonthly ? spread / averageMonthly : 0;
       const structural =
         item.category === "订阅服务" ||
-        (item.category === "居住" && fixedHousing.has(item.subcategory));
+        (item.category === "居住" && fixedHousing.has(item.subcategory)) ||
+        (item.category === "生活服务" && item.subcategory === "保险保障");
       const stable = variation <= 0.25;
       const latestAmount = item.byMonth.get(month) ?? values[values.length - 1] ?? 0;
 

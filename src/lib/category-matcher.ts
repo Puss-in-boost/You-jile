@@ -82,9 +82,9 @@ function builtInCandidates(): Candidate[] {
   }
   return list.sort((a, b) => {
     const aMarketplaceChannel =
-      isMerchantKeyword(a.word) || (a.category === "购物" && a.subcategory === "其他购物");
+      isMerchantKeyword(a.word) || (a.category === "购物" && a.subcategory === "网购平台");
     const bMarketplaceChannel =
-      isMerchantKeyword(b.word) || (b.category === "购物" && b.subcategory === "其他购物");
+      isMerchantKeyword(b.word) || (b.category === "购物" && b.subcategory === "网购平台");
 
     // Marketplace names describe where something was bought, not what it was.
     // When a concrete item/category keyword is also present, let the object win.
@@ -207,7 +207,7 @@ export function matchCategory(
       !isMerchantKeyword(candidate.word) &&
       matchesBuiltInWord(text, candidate.word),
   );
-  const groceryDetail = detectDetail(input, "生鲜买菜");
+  const groceryDetail = detectDetail(input, "食材生鲜");
   const rule = [...rules]
     .sort((a, b) => b.normalizedKeyword.length - a.normalizedKeyword.length)
     .find(
@@ -246,8 +246,8 @@ export function matchCategory(
     };
   }
 
-  if (groceryDetail && (!product || product.subcategory === "生鲜买菜" || product.word === "水果" || product.word === "蔬菜")) {
-    return { category: "餐饮", subcategory: "生鲜买菜", confidence: 0.98, matchSource: "exact", matchedKeyword: groceryDetail };
+  if (groceryDetail && (!product || product.subcategory === "食材生鲜" || product.word === "水果" || product.word === "蔬菜")) {
+    return { category: "餐饮", subcategory: "食材生鲜", confidence: 0.98, matchSource: "exact", matchedKeyword: groceryDetail };
   }
   const found = candidates.find((c) => matchesBuiltInWord(text, c.word));
   const fuzzyCandidate = findFuzzyMatch(
