@@ -206,7 +206,7 @@ export function LedgerApp({ view = "home" }: { view?: View }) {
   const availableAccounts = [...new Set([...accounts, ...ledger.rows.map((row) => row.account?.trim() || "未指定")])];
   const exportRows = () => {
     try {
-      if (ledger.loading || ledger.error) throw new Error("请等账本读取完整后再导出");
+      if (ledger.loading || ledger.syncing || ledger.error) throw new Error("请等账本同步完成后再导出");
       assertLedgerOperation(ledger.createOperationScope());
       downloadTransactionCSV(filteredRows, `又寄了-筛选账单-${filters.scope === "range" ? `${filters.start}-${filters.end}` : allMonths ? "全部历史" : month}.csv`);
       ledger.setToast(`已导出当前筛选的 ${filteredRows.length} 笔账单`);
@@ -263,6 +263,11 @@ export function LedgerApp({ view = "home" }: { view?: View }) {
             <button onClick={() => ledger.refresh().catch(() => {})}>重试</button>
           </div>
         )}
+        {ledger.syncing && ledger.rows.length > 0 && (
+          <div className="yj-banner yj-banner-sync" role="status">
+            正在与云端核对账单，现有记录仍可查看。
+          </div>
+        )}
 
         {view === "home" && (
           <>
@@ -289,7 +294,7 @@ export function LedgerApp({ view = "home" }: { view?: View }) {
             </section>
 
             <Link className="yj-today-ledger" href={ledgerHref({ start: today, end: today })}>
-              <span className="yj-today-ledger-icon">📒</span><div><strong>{ledger.loading ? "正在读取今天的记录…" : todayLedger.rows.length ? `今天已记录 ${todayLedger.rows.length} 笔` : "今天还没有记录"}</strong><small>{todayLedger.rows.length ? `支出 ¥${money(todayLedger.expense)} · 收入 ¥${money(todayLedger.income)}` : "随手记一笔，或补上想起来的账"}</small></div><ChevronRight size={17} />
+              <span className="yj-today-ledger-icon">📒</span><div><strong>{ledger.loading ? "正在读取今天的记录…" : ledger.syncing ? "正在与云端核对…" : todayLedger.rows.length ? `今天已记录 ${todayLedger.rows.length} 笔` : "今天还没有记录"}</strong><small>{todayLedger.rows.length ? `支出 ¥${money(todayLedger.expense)} · 收入 ¥${money(todayLedger.income)}` : "随手记一笔，或补上想起来的账"}</small></div><ChevronRight size={17} />
             </Link>
 
             <section className="yj-card yj-quick-card">
@@ -388,7 +393,7 @@ export function LedgerApp({ view = "home" }: { view?: View }) {
                 <p>{periodLabel} · 共 {visibleBillRows.length} 笔账单</p>
               </div>
               <div className="yj-page-actions">
-                <button type="button" className="yj-secondary-action" onClick={exportRows} disabled={ledger.loading || !!ledger.error || !filteredRows.length}>
+                <button type="button" className="yj-secondary-action" onClick={exportRows} disabled={ledger.loading || ledger.syncing || !!ledger.error || !filteredRows.length}>
                   <Download size={16} /> 导出筛选
                 </button>
                 <button className="yj-secondary-action" onClick={() => openModal("import")}>
@@ -429,7 +434,7 @@ export function LedgerApp({ view = "home" }: { view?: View }) {
               </select>
             </div>
             <div className="yj-filter-result">
-              <span>{ledger.loading ? "正在读取账本…" : `筛选出 ${filteredRows.length} 笔 · ${filteredTotals.recordedDays} 天记录`}</span>
+              <span>{ledger.loading ? "正在读取账本…" : ledger.syncing ? "正在与云端核对…" : `筛选出 ${filteredRows.length} 笔 · ${filteredTotals.recordedDays} 天记录`}</span>
               {(search || type !== "all" || categoryFilter !== "all" || accountFilter !== "all") && (
                 <button onClick={() => changeFilters({ search: "", type: "all", category: "all", account: "all" })}>清除条件</button>
               )}
@@ -443,7 +448,7 @@ export function LedgerApp({ view = "home" }: { view?: View }) {
               {filteredRows.length ? [...billDays].map(([date, dayRows]) => {
                 const totals = ledgerTotals(dayRows);
                 return <section className="yj-bill-day" key={date} aria-label={`${date}账单`}><header><div><strong>{dateLabel(date)}</strong><time dateTime={date}>{date}</time></div><span>支 ¥{money(totals.expense)} · 收 ¥{money(totals.income)}</span></header><div className="yj-list">{dayRows.map((row) => <LedgerRow key={row.id} row={row} onEdit={openEdit} onDelete={(item) => void ledger.remove(item)} />)}</div></section>;
-              }) : <EmptyState text={ledger.loading ? "正在打开你的小账本…" : "没有找到符合条件的账单。"} />}
+              }) : <EmptyState text={ledger.loading ? "正在打开你的小账本…" : ledger.syncing ? "正在与云端核对…" : "没有找到符合条件的账单。"} />}
             </div>
           </>
         )}
@@ -561,7 +566,7 @@ export function LedgerApp({ view = "home" }: { view?: View }) {
                   key={`${ledger.user.id}:${ledger.sessionEpoch}`}
                   user={ledger.user}
                   createOperationScope={ledger.createOperationScope}
-                  dataReady={!ledger.loading && !ledger.error}
+                  dataReady={!ledger.loading && !ledger.syncing && !ledger.error}
                   rules={ledger.rules}
                   rows={ledger.rows}
                   onSaveMany={ledger.saveMany}

@@ -175,6 +175,11 @@ export function InsightsApp() {
             </button>
           </div>
         )}
+        {ledger.syncing && ledger.rows.length > 0 && (
+          <div className="yj-banner yj-banner-sync" role="status">
+            正在与云端核对账单，现有记录仍可查看。
+          </div>
+        )}
 
         <header className="yj-page-header yj-page-header-stack yj-insights-header">
           <div>
@@ -276,10 +281,10 @@ export function InsightsApp() {
           onChangeMonth={changeMonth}
           onChangeSelection={(selection) => { setReportSelection(selection); updateLocation("reports", month, selection); }}
           onEdit={openEdit}
-          dataReady={!!ledger.user && !ledger.loading && !ledger.error}
+          dataReady={!!ledger.user && !ledger.loading && !ledger.syncing && !ledger.error}
           onExport={(rows, filename) => {
             try {
-              if (ledger.loading || ledger.error) throw new Error("请等账本读取完整后再导出");
+              if (ledger.loading || ledger.syncing || ledger.error) throw new Error("请等账本同步完成后再导出");
               assertLedgerOperation(ledger.createOperationScope());
               downloadTransactionCSV(rows, filename);
               ledger.setToast(`已导出 ${rows.length} 笔报表明细`);

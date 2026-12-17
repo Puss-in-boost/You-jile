@@ -177,7 +177,10 @@ async function readUserRows(table: "transactions" | "user_category_rules", userI
   return { data, error: null };
 }
 
-export async function getTransactions(scope?: LedgerOperationScope): Promise<{
+export async function getTransactions(
+  scope?: LedgerOperationScope,
+  verifiedUserId?: string,
+): Promise<{
   transactions: Transaction[];
   rules: CategoryRule[];
   userId: string;
@@ -191,7 +194,13 @@ export async function getTransactions(scope?: LedgerOperationScope): Promise<{
     return result;
   }
 
-  const user = await currentSupabaseUser(scope);
+  // The app-level ledger provider supplies this only after getUser has verified
+  // the same scope. RLS still enforces row ownership on both table reads.
+  if (verifiedUserId && (!scope || scope.userId !== verifiedUserId))
+    throw new Error("请先确认当前账本身份");
+  const user = verifiedUserId
+    ? { id: verifiedUserId }
+    : await currentSupabaseUser(scope);
   assertLedgerOperation(scope, user.id);
   const [transactionsResult, rulesResult] = await Promise.all([
     readUserRows("transactions", user.id, scope),
@@ -403,7 +412,10 @@ async function signedAvatarUrl(path: string, scope?: LedgerOperationScope) {
   return data?.signedUrl ?? "";
 }
 
-export async function getUser(scope?: LedgerOperationScope): Promise<{ user: User | null; supabase: boolean }> {
+export async function getUser(
+  scope?: LedgerOperationScope,
+  onIdentityVerified?: (identity: { id: string; email?: string }) => LedgerOperationScope | void,
+): Promise<{ user: User | null; supabase: boolean }> {
   assertLedgerOperation(scope);
   if (!hasSupabase) {
     const result = await request<{ user: User | null; supabase: boolean }>("/api/auth", {}, scope);
@@ -418,6 +430,11 @@ export async function getUser(scope?: LedgerOperationScope): Promise<{ user: Use
     return { user: null, supabase: true };
   }
   assertLedgerOperation(scope, data.user.id);
+  const verifiedScope = onIdentityVerified?.({
+    id: data.user.id,
+    email: data.user.email,
+  }) ?? scope;
+  assertLedgerOperation(verifiedScope, data.user.id);
 
   const email = data.user.email || "";
   const fallback = fallbackProfile(email);
@@ -427,7 +444,7 @@ export async function getUser(scope?: LedgerOperationScope): Promise<{ user: Use
     .eq("user_id", data.user.id)
     .maybeSingle();
 
-  assertLedgerOperation(scope, data.user.id);
+  assertLedgerOperation(verifiedScope, data.user.id);
   let resolved = profile as Record<string, unknown> | null;
   if (profileError) {
     const message = profileError.message.toLowerCase();
@@ -445,7 +462,7 @@ export async function getUser(scope?: LedgerOperationScope): Promise<{ user: Use
       }, { onConflict: "user_id", ignoreDuplicates: true })
       .select("display_name,avatar_path,default_account,currency")
       .maybeSingle();
-    assertLedgerOperation(scope, data.user.id);
+    assertLedgerOperation(verifiedScope, data.user.id);
     if (!insertError) {
       resolved = inserted as Record<string, unknown> | null;
       if (!inserted) {
@@ -454,15 +471,15 @@ export async function getUser(scope?: LedgerOperationScope): Promise<{ user: Use
           .select("display_name,avatar_path,default_account,currency")
           .eq("user_id", data.user.id)
           .maybeSingle();
-        assertLedgerOperation(scope, data.user.id);
+        assertLedgerOperation(verifiedScope, data.user.id);
         if (!reloadError) resolved = concurrentProfile as Record<string, unknown> | null;
       }
     }
   }
 
   const avatarPath = String(resolved?.avatar_path ?? "");
-  const avatarUrl = await signedAvatarUrl(avatarPath, scope);
-  assertLedgerOperation(scope, data.user.id);
+  const avatarUrl = await signedAvatarUrl(avatarPath, verifiedScope);
+  assertLedgerOperation(verifiedScope, data.user.id);
   return {
     user: {
       id: data.user.id,
