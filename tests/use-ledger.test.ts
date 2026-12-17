@@ -5,7 +5,7 @@ import type { LedgerOperationScope } from "../src/lib/ledger-operation";
 import { createIdempotentBatch } from "../src/lib/idempotent-batch";
 import { loadMockedModule } from "./helpers/module-harness";
 
-type Ledger = ReturnType<typeof import("../src/hooks/use-ledger").useLedger>;
+type Ledger = ReturnType<typeof import("../src/hooks/use-ledger").useLedgerState>;
 type Cleanup = () => void;
 type Dependencies = readonly unknown[];
 type LedgerResponse = { userId: string; transactions: Transaction[]; rules: CategoryRule[] };
@@ -40,7 +40,8 @@ function createHarness() {
   let cursor = 0;
   let currentUserId = "A";
   let authListener: AuthListener | undefined;
-  let cacheReads = 0;
+  const cacheSnapshots = new Map<string, LedgerResponse>();
+  const cacheStats = { memoryReads: 0, durableReads: 0, writes: 0, removals: 0 };
   let nextTimer = 1;
   const state = new Map<number, unknown>();
   const refs = new Map<number, { current: unknown }>();
@@ -50,13 +51,25 @@ function createHarness() {
   const listeners = new Map<string, Set<Cleanup>>();
   const timers = new Map<number, { callback: Cleanup; delay: number }>();
   const redirects: string[] = [];
-  const calls = { reads: 0, creates: [] as LedgerOperationScope[], restores: [] as string[], deletes: [] as string[] };
+  const calls = {
+    reads: 0,
+    verifiedReads: [] as string[],
+    creates: [] as LedgerOperationScope[],
+    restores: [] as string[],
+    deletes: [] as string[],
+  };
+  let clearCacheCalls = 0;
   const sameDependencies = (left?: Dependencies, right?: Dependencies) =>
     left !== undefined && right !== undefined && left.length === right.length &&
     left.every((value, index) => Object.is(value, right[index]));
 
   // This dispatcher runs the actual hook and commits effect lifecycles without a DOM or network.
   const react = {
+    createContext<T>(defaultValue: T) {
+      return { Provider: function Provider() {}, defaultValue };
+    },
+    createElement() { return null; },
+    useContext<T>(context: { defaultValue: T }) { return context.defaultValue; },
     useState<T>(initial: T | (() => T)) {
       const index = cursor++;
       if (!state.has(index)) state.set(index, typeof initial === "function" ? (initial as () => T)() : initial);
@@ -90,7 +103,10 @@ function createHarness() {
   };
 
   const api: {
-    getUser: (scope?: LedgerOperationScope) => Promise<UserResponse>;
+    getUser: (
+      scope?: LedgerOperationScope,
+      onIdentityVerified?: (identity: { id: string; email?: string }) => LedgerOperationScope | void,
+    ) => Promise<UserResponse>;
     getTransactions: (scope?: LedgerOperationScope) => Promise<LedgerResponse>;
     createTransaction: (draft: Draft, scope?: LedgerOperationScope) => Promise<Transaction>;
     updateTransaction: (id: string, draft: Draft, scope?: LedgerOperationScope) => Promise<Transaction>;
@@ -99,9 +115,14 @@ function createHarness() {
     request: () => Promise<unknown>;
     signOut: () => Promise<{ error?: Error }>;
   } = {
-    getUser: async () => ({ user: user(currentUserId), supabase: true }),
-    getTransactions: async () => {
+    getUser: async (_scope, onIdentityVerified) => {
+      const current = user(currentUserId);
+      onIdentityVerified?.({ id: current.id, email: current.email });
+      return { user: current, supabase: true };
+    },
+    getTransactions: async (_scope, verifiedUserId) => {
       calls.reads++;
+      if (verifiedUserId) calls.verifiedReads.push(verifiedUserId);
       return { userId: currentUserId, transactions: [transaction(currentUserId)], rules: [] };
     },
     createTransaction: async (draft, scope) => {
@@ -145,7 +166,7 @@ function createHarness() {
       replace: (url: string) => redirects.push(url),
       assign: (url: string) => redirects.push(url),
     },
-    localStorage: { getItem() { cacheReads++; return JSON.stringify([transaction("cached-A")]); } },
+    localStorage: { getItem() { return null; } },
     setTimeout(callback: Cleanup) { queueMicrotask(callback); return nextTimer++; },
     addEventListener(event: string, callback: Cleanup) {
       if (!listeners.has(event)) listeners.set(event, new Set());
@@ -153,11 +174,34 @@ function createHarness() {
     },
     removeEventListener(event: string, callback: Cleanup) { listeners.get(event)?.delete(callback); },
   };
-  const { useLedger: runLedgerHook } = loadMockedModule<{ useLedger: () => Ledger }>("src/hooks/use-ledger.ts", {
+  const { useLedgerState: runLedgerHook } = loadMockedModule<{ useLedgerState: () => Ledger }>("src/hooks/use-ledger.ts", {
     react,
     "@/lib/transactions": api,
     "@/lib/supabase": { hasSupabase: true, getSupabase: () => client },
     "@/lib/idempotent-batch": { createIdempotentBatch },
+    "@/lib/ledger-cache": {
+      readLedgerCache: (owner: string) => {
+        cacheStats.durableReads++;
+        return cacheSnapshots.get(owner) ?? null;
+      },
+      readLedgerMemoryCache: (owner: string) => {
+        cacheStats.memoryReads++;
+        return cacheSnapshots.get(owner) ?? null;
+      },
+      writeLedgerCache: (owner: string, transactions: Transaction[], rules: CategoryRule[]) => {
+        cacheStats.writes++;
+        cacheSnapshots.set(owner, { userId: owner, transactions, rules });
+        return true;
+      },
+      removeLedgerCache: (owner: string) => {
+        cacheStats.removals++;
+        cacheSnapshots.delete(owner);
+      },
+      clearLedgerCaches: () => {
+        clearCacheCalls++;
+        cacheSnapshots.clear();
+      },
+    },
   }, {
     window,
     document: { visibilityState: "visible" },
@@ -179,7 +223,11 @@ function createHarness() {
   };
   return {
     api, calls, render, settle, redirects,
-    cachedReads: () => cacheReads,
+    cachedReads: () => cacheStats.memoryReads + cacheStats.durableReads,
+    cacheStats,
+    clearCacheCalls: () => clearCacheCalls,
+    seedCache: (owner: string, data: LedgerResponse) => cacheSnapshots.set(owner, data),
+    cachedSnapshot: (owner: string) => cacheSnapshots.get(owner),
     switchUser: (id: string) => emitAuth("SIGNED_IN", id),
     emitAuth,
     focus() { for (const listener of listeners.get("focus") ?? []) listener(); },
@@ -210,6 +258,113 @@ test("identity verification keeps cached data hidden and never starts a ledger r
   const after = await harness.settle();
   assert.equal(after.user?.id, "A");
   assert.equal(after.rows[0].userId, "A");
+  assert.deepEqual(harness.calls.verifiedReads, ["A"]);
+});
+
+test("a verified account can show its cached ledger while cloud reconciliation continues", async () => {
+  const harness = createHarness();
+  harness.seedCache("A", {
+    userId: "A",
+    transactions: [transaction("A", "cached-A")],
+    rules: [],
+  });
+  const profile = deferred<UserResponse>();
+  const cloud = deferred<LedgerResponse>();
+  harness.api.getUser = async (_scope, onIdentityVerified) => {
+    onIdentityVerified?.({ id: "A", email: "A@example.com" });
+    return profile.promise;
+  };
+  harness.api.getTransactions = () => cloud.promise;
+
+  harness.render();
+  await flush();
+  let current = harness.render();
+  assert.equal(current.user?.id, "A");
+  assert.equal(current.loading, false);
+  assert.equal(current.syncing, true);
+  assert.equal(current.rows[0].id, "cached-A");
+  assert.equal(harness.cacheStats.memoryReads, 1);
+  assert.equal(harness.cacheStats.durableReads, 0);
+
+  profile.resolve({ user: user("A"), supabase: true });
+  await flush();
+  cloud.resolve({ userId: "A", transactions: [transaction("A", "cloud-A")], rules: [] });
+  current = await harness.settle();
+  assert.equal(current.syncing, false);
+  assert.equal(current.rows[0].id, "cloud-A");
+  assert.equal(harness.cachedSnapshot("A")?.transactions[0].id, "cloud-A");
+});
+
+test("initial cloud rows become visible without waiting for profile enrichment", async () => {
+  const harness = createHarness();
+  const profile = deferred<UserResponse>();
+  harness.api.getUser = async (_scope, onIdentityVerified) => {
+    onIdentityVerified?.({ id: "A", email: "A@example.com" });
+    return profile.promise;
+  };
+  harness.api.getTransactions = async () => ({
+    userId: "A",
+    transactions: [transaction("A", "first-cloud-A")],
+    rules: [],
+  });
+
+  harness.render();
+  let current = await harness.settle();
+  assert.equal(current.loading, false);
+  assert.equal(current.syncing, false);
+  assert.equal(current.rows[0].id, "first-cloud-A");
+  assert.equal(current.user?.id, "A");
+
+  profile.resolve({ user: { ...user("A"), displayName: "合成资料" }, supabase: true });
+  current = await harness.settle();
+  assert.equal(current.user?.displayName, "合成资料");
+});
+
+test("a signed-out identity event removes that account's local cache", async () => {
+  const harness = await initializedHarness();
+  harness.emitAuth("SIGNED_OUT", null);
+  await harness.settle();
+  assert.equal(harness.cacheStats.removals, 1);
+});
+
+test("switching accounts removes the previous account's local cache", async () => {
+  const harness = await initializedHarness();
+  harness.switchUser("B");
+  await harness.settle();
+  assert.equal(harness.cacheStats.removals, 1);
+  assert.equal(harness.cachedSnapshot("A"), undefined);
+});
+
+test("an initial signed-out session clears persisted ledger caches", async () => {
+  const harness = createHarness();
+  harness.seedCache("A", { userId: "A", transactions: [transaction("A")], rules: [] });
+  harness.render();
+  harness.emitAuth("INITIAL_SESSION", null);
+  await harness.settle();
+  assert.equal(harness.clearCacheCalls(), 1);
+  assert.equal(harness.cachedSnapshot("A"), undefined);
+});
+
+test("explicit logout removes the verified account's cache", async () => {
+  const harness = await initializedHarness();
+  await harness.render().logout();
+  assert.equal(harness.cacheStats.removals, 1);
+});
+
+test("confirmed single-save and delete mutations update the local ledger snapshot", async () => {
+  const harness = await initializedHarness();
+  const reconciliation = deferred<LedgerResponse>();
+  harness.api.getTransactions = () => reconciliation.promise;
+  const state = harness.render();
+  const added = transaction("A", "added-A");
+
+  assert.equal((await state.save(added)).ok, true);
+  assert.equal(harness.cachedSnapshot("A")?.transactions.some((row) => row.id === "added-A"), true);
+
+  await harness.render().remove(added);
+  assert.equal(harness.cachedSnapshot("A")?.transactions.some((row) => row.id === "added-A"), false);
+  reconciliation.resolve({ userId: "A", transactions: [transaction("A")], rules: [] });
+  await flush();
 });
 
 test("A-B-A rejects a prior A read and invalidates prior A operation scopes", async () => {

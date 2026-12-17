@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
+import { LedgerGate } from "@/components/LedgerGate";
 import "./globals.css";
 export const metadata: Metadata = {
   title: { default: "又寄了 · 钱有去处，生活有数", template: "%s · 又寄了" },
@@ -26,7 +27,9 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="zh-CN">
-      <body>{children}</body>
+      <body>
+        <LedgerGate>{children}</LedgerGate>
+      </body>
     </html>
   );
 }

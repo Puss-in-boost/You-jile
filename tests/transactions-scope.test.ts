@@ -108,6 +108,38 @@ test("expired account scope stops later pagination requests", async () => {
   assert.ok(pages <= 2);
 });
 
+test("a provider-verified account reuses its identity for scoped ledger reads", async () => {
+  let identityChecks = 0;
+  let queriedOwners: string[] = [];
+  const api = loadApi({
+    auth: { getUser: async () => {
+      identityChecks++;
+      return { data: { user: { id: owner } }, error: null };
+    } },
+    from: () => {
+      const query = {
+        select: () => query,
+        eq: (field: string, value: string) => {
+          if (field === "user_id") queriedOwners.push(value);
+          return query;
+        },
+        order: () => query,
+        range: async () => ({ data: [], error: null }),
+      };
+      return query;
+    },
+  });
+  const scope = { userId: owner, isCurrent: () => true };
+  const result = await api.getTransactions(scope, owner);
+  assert.equal(result.userId, owner);
+  assert.equal(identityChecks, 0);
+  assert.deepEqual(queriedOwners, [owner, owner]);
+
+  await assert.rejects(api.getTransactions({ userId: other }, owner), /确认当前账本身份/);
+  assert.equal(identityChecks, 0);
+  assert.deepEqual(queriedOwners, [owner, owner]);
+});
+
 test("profile initialization uses its actual primary key without overwriting a concurrent profile", async () => {
   let inserted = false;
   let options: unknown;
@@ -127,6 +159,39 @@ test("profile initialization uses its actual primary key without overwriting a c
   assert.equal((options as { onConflict: string }).onConflict, "user_id");
   assert.equal((options as { ignoreDuplicates: boolean }).ignoreDuplicates, true);
   assert.equal(result.user?.displayName, "合成昵称");
+});
+
+test("identity verification callback scopes the following profile read", async () => {
+  let identityAccepted = false;
+  let profileOwner = "";
+  const query = {
+    select: () => query,
+    eq: (field: string, value: string) => {
+      assert.equal(identityAccepted, true);
+      assert.equal(field, "user_id");
+      profileOwner = value;
+      return query;
+    },
+    maybeSingle: async () => ({
+      data: { display_name: "合成资料", default_account: "微信", currency: "CNY", avatar_path: "" },
+      error: null,
+    }),
+  };
+  const api = loadApi({
+    auth: { getUser: async () => ({ data: { user: { id: owner, email: "synthetic@example.com" } }, error: null }) },
+    from: (table: string) => {
+      assert.equal(table, "profiles");
+      assert.equal(identityAccepted, true);
+      return query;
+    },
+  });
+  const result = await api.getUser(undefined, (identity) => {
+    assert.equal(identity.id, owner);
+    identityAccepted = true;
+    return { userId: owner, isCurrent: () => true };
+  });
+  assert.equal(result.user?.id, owner);
+  assert.equal(profileOwner, owner);
 });
 
 test("local API writes include expected owner and reject stale responses before returning data", async () => {

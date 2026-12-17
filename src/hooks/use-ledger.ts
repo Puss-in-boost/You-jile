@@ -1,5 +1,14 @@
 "use client";
-import { useState, useEffect, useCallback, useRef } from "react";
+import {
+  createContext,
+  createElement,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import type { User, Transaction, CategoryRule, Draft } from "@/types";
 import type { LedgerOperationScope } from "@/lib/ledger-operation";
 import {
@@ -13,15 +22,23 @@ import {
 } from "@/lib/transactions";
 import { getSupabase, hasSupabase } from "@/lib/supabase";
 import { createIdempotentBatch } from "@/lib/idempotent-batch";
+import {
+  clearLedgerCaches,
+  readLedgerCache,
+  readLedgerMemoryCache,
+  removeLedgerCache,
+  writeLedgerCache,
+} from "@/lib/ledger-cache";
 
 type CurrentLedgerScope = LedgerOperationScope & { isCurrent: () => boolean };
 const sessionChanged = "登录状态已变化，请确认当前账本后再操作";
 
-export function useLedger() {
+export function useLedgerState() {
   const [user, setUser] = useState<User | null>(null);
   const [rows, setRows] = useState<Transaction[]>([]);
   const [rules, setRules] = useState<CategoryRule[]>([]);
   const [loading, setLoading] = useState(true);
+  const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState("");
   const [toast, setToast] = useState("");
   const [lastDeleted, setLastDeleted] = useState<Transaction | null>(null);
@@ -62,6 +79,7 @@ export function useLedger() {
     setError("");
     setToast("");
     setLoading(true);
+    setSyncing(false);
     setBusy(false);
     return identity;
   }, [clearDeleted]);
@@ -91,16 +109,20 @@ export function useLedger() {
     if (!scope) throw new Error("请先确认登录状态");
     if (!scope.isCurrent()) return;
     const v = ++version.current;
+    setSyncing(true);
     try {
-      const data = await getTransactions(scope);
+      const data = await getTransactions(scope, scope.userId);
       if (!scope.isCurrent() || v !== version.current) return;
       if (data.userId !== scope.userId || data.transactions.some((row) => row.userId !== scope.userId))
         throw new Error(sessionChanged);
       setRows(data.transactions);
       setRules(data.rules);
+      writeLedgerCache(scope.userId, data.transactions, data.rules);
       setError("");
     } catch (cause) {
       if (scope.isCurrent() && v === version.current) throw cause;
+    } finally {
+      if (scope.isCurrent() && v === version.current) setSyncing(false);
     }
   }, [captureScope]);
 
@@ -131,8 +153,45 @@ export function useLedger() {
       const verificationScope = expectedUserId
         ? { userId: expectedUserId, isCurrent }
         : undefined;
+      let ledgerRead: Promise<void> | null = null;
+      const acceptVerifiedIdentity = (verified: { id: string; email?: string }) => {
+        if (!isCurrent()) return;
+        const expected = expectedUserId ?? authUserId.current;
+        if (expected !== undefined && verified.id !== expected)
+          throw new Error(sessionChanged);
+
+        verifiedUserId.current = verified.id;
+        authUserId.current = verified.id;
+        setUser({
+          id: verified.id,
+          email: verified.email || "",
+          isDemo: false,
+        });
+        const scope = captureScope();
+        if (!scope) return;
+        const cached = readLedgerMemoryCache(scope.userId) ?? readLedgerCache(scope.userId);
+        if (cached && isCurrent() && scope.isCurrent()) {
+          setRows(cached.transactions);
+          setRules(cached.rules);
+          // Identity is now verified. Keep the local ledger visible while the
+          // full cloud snapshot is being reconciled in the background.
+          setLoading(false);
+        }
+        ledgerRead = refresh(scope)
+          .catch((cause) => {
+            if (scope.isCurrent())
+              setError(cause instanceof Error ? cause.message : "账本读取失败");
+          })
+          .finally(() => {
+            if (scope.isCurrent()) setLoading(false);
+          });
+        return scope;
+      };
       try {
-        let result = await getUser(verificationScope);
+        let result = await getUser(
+          verificationScope,
+          hasSupabase ? acceptVerifiedIdentity : undefined,
+        );
         if (!isCurrent()) return;
         if (!result.user && !result.supabase) {
           await request("/api/auth", {
@@ -156,13 +215,9 @@ export function useLedger() {
         authUserId.current = result.user.id;
         setUser(result.user);
         const scope = captureScope()!;
-        const data = await getTransactions(scope);
+        if (!ledgerRead) await refresh(scope);
+        else await ledgerRead;
         if (!isCurrent() || !scope.isCurrent()) return;
-        if (data.userId !== scope.userId || data.transactions.some((row) => row.userId !== scope.userId))
-          throw new Error(sessionChanged);
-        setRows(data.transactions);
-        setRules(data.rules);
-        setError("");
       } catch (cause) {
         if (isCurrent()) setError(cause instanceof Error ? cause.message : "账本读取失败");
       } finally {
@@ -175,9 +230,13 @@ export function useLedger() {
       ? getSupabase()?.auth.onAuthStateChange((_event, session) => {
           const nextUserId = session?.user?.id ?? null;
           if (nextUserId === authUserId.current) return;
+          const previousUserId = authUserId.current;
           authUserId.current = nextUserId;
           const identity = startIdentity();
+          if (previousUserId && previousUserId !== nextUserId)
+            removeLedgerCache(previousUserId);
           if (!nextUserId) {
+            if (!previousUserId) clearLedgerCaches();
             setLoading(false);
             window.location.replace("/login");
             return;
@@ -206,7 +265,7 @@ export function useLedger() {
       auth?.data.subscription.unsubscribe();
       if (deletionTimer.current) clearTimeout(deletionTimer.current);
     };
-  }, [captureScope, startIdentity]);
+  }, [captureScope, refresh, startIdentity]);
 
   useEffect(() => {
     if (!activeUserId) return;
@@ -311,6 +370,9 @@ export function useLedger() {
           (a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt),
         ),
       );
+      writeLedgerCache(scope.userId, [row, ...rows.filter((item) => item.id !== row.id)].sort(
+        (a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt),
+      ), rules);
       setToast(
         id
           ? "账单已更新，分类偏好会在下次记账时生效"
@@ -364,6 +426,9 @@ export function useLedger() {
       if (!scope.isCurrent()) return { ok: false, saved: savedRows.length, error: sessionChanged };
       if (batchResult.error) throw new Error(batchResult.error);
       mergeSavedRows();
+      writeLedgerCache(scope.userId, [...savedRows, ...rows.filter((row) => !savedRows.some((saved) => saved.id === row.id))].sort(
+        (a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt),
+      ), rules);
       setToast(`已补记 ${savedRows.length} 笔账`);
       void refresh(scope).catch(() => {
         if (scope.isCurrent()) setError("账单已保存，后台同步暂时失败，可稍后重试");
@@ -372,6 +437,9 @@ export function useLedger() {
     } catch (cause) {
       if (!scope.isCurrent()) return { ok: false, saved: savedRows.length, error: sessionChanged };
       mergeSavedRows();
+      writeLedgerCache(scope.userId, [...savedRows, ...rows.filter((row) => !savedRows.some((saved) => saved.id === row.id))].sort(
+        (a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt),
+      ), rules);
       const message = cause instanceof Error ? cause.message : "批量保存失败";
       if (savedRows.length) {
         setToast(`已保存 ${savedRows.length} 笔，后续保存中断`);
@@ -402,6 +470,7 @@ export function useLedger() {
       if (deleted.userId !== scope.userId) throw new Error(sessionChanged);
       ++version.current;
       setRows((prev) => prev.filter((t) => t.id !== row.id));
+      writeLedgerCache(scope.userId, rows.filter((item) => item.id !== row.id), rules);
       clearDeleted();
       deletedTransaction.current = deleted;
       setLastDeleted(deleted);
@@ -459,6 +528,7 @@ export function useLedger() {
         }, scope);
       }
       if (!scope.isCurrent()) return;
+      removeLedgerCache(scope.userId);
       authUserId.current = null;
       startIdentity();
       setLoading(false);
@@ -485,6 +555,7 @@ export function useLedger() {
     setToast: notify,
     lastDeleted,
     busy,
+    syncing,
     sessionEpoch,
     createOperationScope,
     refresh,
@@ -495,4 +566,19 @@ export function useLedger() {
     undo,
     logout,
   };
+}
+
+type LedgerState = ReturnType<typeof useLedgerState>;
+
+export const LedgerContext = createContext<LedgerState | null>(null);
+
+export function useLedger() {
+  const ledger = useContext(LedgerContext);
+  if (!ledger) throw new Error("useLedger 必须在 LedgerProvider 中使用");
+  return ledger;
+}
+
+export function LedgerProvider({ children }: { children: ReactNode }) {
+  const ledger = useLedgerState();
+  return createElement(LedgerContext.Provider, { value: ledger }, children);
 }

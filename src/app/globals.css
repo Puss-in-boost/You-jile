@@ -3572,6 +3572,7 @@ button:not(.primary):not(.transaction-row):not(.discovery-card):not(
 .yj-banner { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:0 0 16px; padding:10px 12px; border-radius:14px; font-size:10px; line-height:1.5; }
 .yj-banner-warn { background:#fff7df; color:#816725; }
 .yj-banner-error { background:#fff0ea; color:#8b5343; }
+.yj-banner-sync { background:#eef4ed; color:#466552; }
 .yj-banner button { padding:5px 8px; border-radius:9px; background:#fff8; color:inherit; }
 .yj-filterbar { display:grid; grid-template-columns:130px 1fr 125px; gap:8px; }
 .yj-filterbar > input,.yj-filterbar select { width:100%; padding:11px 12px; }
