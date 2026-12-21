@@ -133,12 +133,12 @@ test("old backup categories normalize on restore without changing money or dates
   assert.deepEqual(backup.transactions.map(({ category, subcategory, amount, date, type }) => ({
     category, subcategory, amount, date, type,
   })), [
-    { category: "餐饮", subcategory: "零食饮料", amount: "12.34", date: "2021-01-02", type: "expense" },
+    { category: "餐饮", subcategory: "酒水", amount: "12.34", date: "2021-01-02", type: "expense" },
     { category: "生活服务", subcategory: "保险保障", amount: "56.78", date: row.date, type: "expense" },
     { category: "餐饮", subcategory: "零食饮料", amount: "6.00", date: row.date, type: "expense" },
   ]);
   assert.deepEqual(backup.rules.map(({ category, subcategory }) => ({ category, subcategory })), [
-    { category: "餐饮", subcategory: "零食饮料" },
+    { category: "餐饮", subcategory: "酒水" },
     { category: "生活服务", subcategory: "保险保障" },
   ]);
 });

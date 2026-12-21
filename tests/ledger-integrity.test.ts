@@ -16,7 +16,9 @@ test("category repair preserves recorded direction and September totals", () => 
   }
   assert.equal(needsReclassification(base,[]),false);
   assert.equal(next[0].category,"收入");
-  assert.equal(next[2].subcategory,"零食饮料");
+  assert.equal(needsReclassification(rows[2],[]),true);
+  assert.equal(next[2].category,"餐饮");
+  assert.equal(next[2].subcategory,"酒水");
   assert.equal(summarize(rows,"2026-09").income,summarize(next,"2026-09").income);
   assert.equal(summarize(rows,"2026-09").expense,summarize(next,"2026-09").expense);
 });

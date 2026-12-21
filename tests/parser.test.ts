@@ -361,12 +361,14 @@ test("1.3 simplified taxonomy keeps overlapping concepts deterministic", () => {
     ["瑞幸", "餐饮", "零食饮料"],
     ["霸王茶姬", "餐饮", "零食饮料"],
     ["可乐", "餐饮", "零食饮料"],
-    ["伏特加", "餐饮", "零食饮料"],
-    ["金酒", "餐饮", "零食饮料"],
-    ["朗姆酒", "餐饮", "零食饮料"],
-    ["龙舌兰", "餐饮", "零食饮料"],
-    ["汤力水", "餐饮", "零食饮料"],
-    ["苏打水", "餐饮", "零食饮料"],
+    ["伏特加", "餐饮", "酒水"],
+    ["金酒", "餐饮", "酒水"],
+    ["朗姆酒", "餐饮", "酒水"],
+    ["龙舌兰", "餐饮", "酒水"],
+    ["汤力水", "餐饮", "酒水"],
+    ["苏打水", "餐饮", "酒水"],
+    ["啤酒", "餐饮", "酒水"],
+    ["威士忌", "餐饮", "酒水"],
     ["地铁", "交通", "公共交通"],
     ["12306", "交通", "长途交通"],
     ["机票", "交通", "长途交通"],
@@ -390,8 +392,8 @@ test("1.3 simplified taxonomy keeps overlapping concepts deterministic", () => {
 
 test("generic drink and pastry terms classify while specific dishes keep priority", () => {
   const cases: Array<[string, string, string]> = [
-    ["酒", "餐饮", "零食饮料"],
-    ["喝酒", "餐饮", "零食饮料"],
+    ["酒", "餐饮", "酒水"],
+    ["喝酒", "餐饮", "酒水"],
     ["酒吧", "娱乐", "线下娱乐"],
     ["酒店", "旅行", "住宿"],
     ["料酒", "餐饮", "食材生鲜"],
@@ -408,7 +410,7 @@ test("generic drink and pastry terms classify while specific dishes keep priorit
     assert.equal(result.subcategory, subcategory, `${input} 细分类`);
   }
 
-  assert.equal(parseEntry("8 酒", [], now).subcategory, "零食饮料");
+  assert.equal(parseEntry("8 酒", [], now).subcategory, "酒水");
   assert.equal(parseEntry("12 饼", [], now).subcategory, "零食饮料");
 
   const rule: CategoryRule = {

@@ -152,7 +152,7 @@ test("the rendered detail shows canonical labels and includes original historica
   assert.match(markup, /18\.50/);
 });
 
-test("renamed food groups include legacy bills without changing their stored values", () => {
+test("renamed food groups and alcohol include legacy bills without changing stored values", () => {
   const rows = [
     transaction({ id: "legacy-drink", subcategory: "饮料", amount: "10.00" }),
     transaction({ id: "legacy-alcohol", subcategory: "酒水", amount: "20.00" }),
@@ -165,10 +165,16 @@ test("renamed food groups include legacy bills without changing their stored val
     category: "餐饮",
     subcategory: "零食饮料",
   });
-  assert.equal(detail.selectedTotal, 6500);
+  assert.equal(detail.selectedTotal, 4500);
   assert.deepEqual(detail.selectedRows.map((row) => row.id), [
-    "legacy-drink", "legacy-alcohol", "legacy-dessert", "current-drink",
+    "legacy-drink", "legacy-dessert", "current-drink",
   ]);
+  const alcohol = buildCategoryDrilldown(rows, "2026-05", {
+    category: "餐饮",
+    subcategory: "酒水",
+  });
+  assert.equal(alcohol.selectedTotal, 2000);
+  assert.deepEqual(alcohol.selectedRows.map((row) => row.id), ["legacy-alcohol"]);
   assert.equal(detail.subcategories.find((item) => item.name === "食材生鲜")?.total, 4000);
   assert.deepEqual(rows, before);
 });
