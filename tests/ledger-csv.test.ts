@@ -18,10 +18,14 @@ test("CSV preserves the existing nine-column profile export with BOM and CRLF", 
 });
 
 test("CSV exports legacy classifications under their current group and preserves source rows", () => {
-  const rows = [transaction({ category: "居住", subcategory: "保险保障", amount: "80.25" })];
+  const rows = [
+    transaction({ category: "居住", subcategory: "保险保障", amount: "80.25" }),
+    transaction({ id: "legacy-alcohol", subcategory: "酒水", title: "合成威士忌" }),
+  ];
   const before = structuredClone(rows);
   const csv = transactionCSV(rows);
   assert.match(csv, /"生活服务","保险保障","","","合成咖啡"/);
+  assert.match(csv, /"餐饮","酒水","","","合成威士忌"/);
   assert.deepEqual(rows, before);
 });
 

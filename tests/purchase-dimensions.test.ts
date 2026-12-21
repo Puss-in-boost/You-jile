@@ -11,8 +11,8 @@ test("merchant does not force groceries over a concrete product", () => {
     ["30 盒马水果", "食材生鲜", "水果"],
     ["20 盒马调味料", "食材生鲜", "调味料"],
     ["40 盒马肉蛋奶", "食材生鲜", "肉蛋奶"],
-    ["200 盒马威士忌", "零食饮料", "威士忌"],
-    ["20 华润万家啤酒", "零食饮料", "啤酒"],
+    ["200 盒马威士忌", "酒水", "威士忌"],
+    ["20 华润万家啤酒", "酒水", "啤酒"],
     ["40 小象超市洗衣液", "日用家居", ""],
   ]) {
     const row = parseEntry(input, rules);
@@ -28,7 +28,7 @@ test("specific user preference still wins over a product match", () => {
   assert.equal(row.subcategory, "人情礼金");
 });
 
-test("new snack-and-drink group keeps useful product details", () => {
+test("snacks and non-alcoholic drinks keep useful product details", () => {
   for (const [input, detail] of [
     ["18 星巴克拿铁", "咖啡"],
     ["20 买奶茶", "奶茶"],
@@ -36,6 +36,18 @@ test("new snack-and-drink group keeps useful product details", () => {
   ]) {
     const result = parseEntry(input, []);
     assert.equal(result.subcategory, "零食饮料", input);
+    assert.equal(result.detail, detail, input);
+  }
+});
+test("alcohol and cocktail mixers classify under alcohol with useful product details", () => {
+  for (const [input, detail] of [
+    ["200 买威士忌", "威士忌"],
+    ["20 买啤酒", "啤酒"],
+    ["15 买汤力水", "调酒辅料"],
+    ["12 买苏打水", "调酒辅料"],
+  ]) {
+    const result = parseEntry(input, []);
+    assert.equal(result.subcategory, "酒水", input);
     assert.equal(result.detail, detail, input);
   }
 });

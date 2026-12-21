@@ -6,7 +6,7 @@ import { draftSchema } from "../src/lib/validation";
 test("legacy food and online-shopping groups map to the current hierarchy", () => {
   const pairs: Array<[string, string, string, string]> = [
     ["餐饮", "饮料", "餐饮", "零食饮料"],
-    ["餐饮", "酒水", "餐饮", "零食饮料"],
+    ["餐饮", "酒水", "餐饮", "酒水"],
     ["餐饮", "零食甜品", "餐饮", "零食饮料"],
     ["餐饮", "生鲜买菜", "餐饮", "食材生鲜"],
     ["购物", "其他购物", "购物", "网购平台"],
